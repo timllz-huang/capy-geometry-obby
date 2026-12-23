@@ -97,8 +97,24 @@
     plats.push({ kind: 'ground', x, y: BASE, w: 1400, h: 200, dx: 0, dy: 0, goal: true });
     return {
       zone, plats, stations, fruit, goal: { x: x + 280 }, width: x + 620, t: 0, cur: -1, near: -1, done: false, falls: 0, fruitGot: 0, sim: false,
-      p: { x: 120, y: BASE, vx: 0, vy: 0, ground: true, on: 0, face: 1, coyote: 0, buffer: 0, jumping: false, dead: 0 },
+      p: { x: 120, y: BASE, vx: 0, vy: 0, ground: true, on: 0, face: 1, coyote: 0, buffer: 0, jumping: false, dead: 0, boost: 0 },
       cp: { x: 120, y: BASE, on: 0 }
+    };
+  }
+
+  /* Lantern Catch arena: one screen, a pier, three planks on two levels, six lantern spots in five columns. */
+  const arenaCol = (W, i) => W * 0.52 + (i - 2) * Math.min(W * 0.18, 190);
+  function arenaPlanks(W) {
+    const mk = (cx, y, w) => ({ kind: 'plank', x: cx - w / 2, y, w, h: 16, dx: 0, dy: 0, st: 0, t: 0 });
+    return [mk(arenaCol(W, 1), BASE - 95, 120), mk(arenaCol(W, 3), BASE - 95, 120), mk(arenaCol(W, 2), BASE - 190, 120)];
+  }
+  const arenaSlots = (W) => [[arenaCol(W, 0), BASE - 124], [arenaCol(W, 1), BASE - 177], [arenaCol(W, 2), BASE - 122], [arenaCol(W, 2), BASE - 272], [arenaCol(W, 3), BASE - 177], [arenaCol(W, 4), BASE - 124]];
+  function buildArena(W, zone) {
+    return {
+      zone, arena: true, plats: [{ kind: 'ground', x: -400, y: BASE, w: W + 800, h: 200, dx: 0, dy: 0 }].concat(arenaPlanks(W)),
+      stations: [], fruit: [], goal: { x: 1e9 }, width: W, minX: 30, maxX: W - 30, t: 0, cur: -1, near: -1, done: false, falls: 0, fruitGot: 0, sim: false,
+      p: { x: 56, y: BASE, vx: 0, vy: 0, ground: true, on: 0, face: 1, coyote: 0, buffer: 0, jumping: false, dead: 0, boost: 0 },
+      cp: { x: 56, y: BASE, on: 0 }
     };
   }
 
@@ -143,6 +159,7 @@
       return;
     }
     if (p.ground && p.on >= 0) { const q = L.plats[p.on]; p.x += q.dx; p.y += q.dy; }
+    if (p.boost > 0) p.boost = Math.max(0, p.boost - dt);
 
     const want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
     const target = want * PH.run, a = PH.acc * dt * (p.ground ? 1 : 0.8);
@@ -152,7 +169,7 @@
     p.buffer = inp.jumpEdge ? 0.12 : Math.max(0, p.buffer - dt);
     p.coyote = p.ground ? 0.1 : Math.max(0, p.coyote - dt);
     if (p.buffer > 0 && p.coyote > 0) {
-      p.vy = -PH.jump; p.ground = false; p.on = -1; p.buffer = 0; p.coyote = 0; p.jumping = true;
+      p.vy = -PH.jump * (p.boost > 0 ? 1.2 : 1); p.ground = false; p.on = -1; p.buffer = 0; p.coyote = 0; p.jumping = true;
       if (ev) ev.push({ t: 'jump' });
     }
     if (p.jumping && !inp.jump && p.vy < -240) p.vy = -240;
@@ -175,6 +192,7 @@
       if (nx + half > gx && p.x < gx + ST.GATE_W && p.y > BASE - 320) { nx = gx - half; if (p.vx > 0) p.vx = 0; }
     }
     if (nx < -340) { nx = -340; p.vx = 0; }
+    if (L.arena) { if (nx < L.minX) { nx = L.minX; p.vx = 0; } else if (nx > L.maxX) { nx = L.maxX; p.vx = 0; } }
     p.x = nx;
 
     // vertical move and landing
@@ -524,6 +542,14 @@
     for (const q of L.plats) {
       if (q.kind !== 'ground' || !vis(q.x, q.w)) continue;
       const sx = q.x - cam;
+      if (L.arena) {
+        for (let px = 40; px < W; px += 150) { rr(c, px - 9, q.y + 14, 18, 140, 4); fs(c, '#A8743F', 3); }
+        rr(c, -20, q.y - 3, W + 40, 24, 8); fs(c, '#DFA86C', 3);
+        c.lineWidth = 2; c.globalAlpha = 0.35; c.beginPath();
+        for (let px = 30; px < W; px += 60) { c.moveTo(px, q.y + 1); c.lineTo(px, q.y + 17); }
+        c.stroke(); c.globalAlpha = 1;
+        continue;
+      }
       rr(c, sx, q.y + 6, q.w, 160, 12); fs(c, th.dirt, 3);
       rr(c, sx - 5, q.y - 3, q.w + 10, 22, 11); fs(c, th.grass, 3);
     }
@@ -593,6 +619,32 @@
       c.beginPath(); c.arc(sx, y, 11, 0, 7); fs(c, '#FFC93C', 2.6);
       c.beginPath(); c.ellipse(sx + 6, y - 12, 6, 3, -0.6, 0, 7); fs(c, '#6DB35A', 2);
     }
+    for (const r of V.rain) {
+      c.globalAlpha = r.rest > 5 ? Math.max(0, 6 - r.rest) : 1;
+      c.beginPath(); c.arc(r.x - cam, r.y, 11, 0, 7); fs(c, '#FFC93C', 2.6);
+      c.beginPath(); c.ellipse(r.x - cam + 6, r.y - 12, 6, 3, -0.6, 0, 7); fs(c, '#6DB35A', 2);
+    }
+    c.globalAlpha = 1;
+    for (const l of V.lanterns) {
+      const s = arenaSlots(V.W)[l.slot], lx = s[0] - cam, ly = s[1] + Math.sin(V.time * 2.2 + l.slot * 1.7) * 5, a = l.gone ? Math.max(0, 1 - l.gone * 4) : Math.min(1, l.age * 3);
+      if (a <= 0) continue;
+      c.globalAlpha = a;
+      c.beginPath(); c.ellipse(lx, ly, 74, 40, 0, 0, 7); c.fillStyle = 'rgba(255,224,130,.26)'; c.fill();
+      c.strokeStyle = INK; c.lineWidth = 2.6; c.beginPath(); c.moveTo(lx, ly - 30); c.lineTo(lx, ly - 41); c.stroke();
+      rr(c, lx - 62, ly - 27, 124, 54, 18); fs(c, '#FFF6D8', 3);
+      rr(c, lx - 24, ly - 33, 48, 9, 4); fs(c, '#E5674F', 2.4);
+      rr(c, lx - 24, ly + 24, 48, 9, 4); fs(c, '#E5674F', 2.4);
+      c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
+      let size = l.label.length <= 5 ? 22 : 15; c.font = '600 ' + size + 'px ' + BODY;
+      let lines = wrapLabel(c, l.label, 104);
+      if (lines.length > 1) { size = 14; c.font = '600 14px ' + BODY; lines = wrapLabel(c, l.label, 104); }
+      lines.forEach((t, i) => c.fillText(t, lx, ly + 1 + (i - (lines.length - 1) / 2) * (size + 3)));
+      c.globalAlpha = 1;
+    }
+    if (V.follow && V.trail.length > 12 && pl.dead <= 0) {
+      const f = V.trail[0];
+      drawCapy(c, f.x - cam, f.y, 0.56, { face: f.face, skin: V.follow, hat: 'none', happy: true, run: f.run ? V.time * 16 : 0, air: f.air });
+    }
     drawPlayer();
     if (gx < W + 200) { c.beginPath(); c.ellipse(gx + 60, BASE + 6, 105, 9, 0, 0, Math.PI); c.fillStyle = 'rgba(143,224,220,.92)'; c.fill(); }
     for (const a of V.parts) {
@@ -611,8 +663,9 @@
   /* ---------- running game: loop, input, effects ---------- */
   function create(canvas, opts) {
     const c = canvas.getContext('2d');
-    const L = build(opts.zone, opts.stations, opts.seed);
-    const V = { W: 960, cam: -60, hat: opts.hat || 'yuzu', skin: opts.skin || SKINS.capy, friends: opts.friends || [], parts: [], floats: [], time: 0, touch: !!opts.touch, cheer: 0, ouch: 0 };
+    const arena = opts.mode === 'arena';
+    let L = arena ? null : build(opts.zone, opts.stations, opts.seed);
+    const V = { W: 960, cam: -60, hat: opts.hat || 'yuzu', skin: opts.skin || SKINS.capy, friends: opts.friends || [], lanterns: [], rain: [], trail: [], follow: null, parts: [], floats: [], time: 0, touch: !!opts.touch, cheer: 0, ouch: 0 };
     const inp = { left: false, right: false, jump: false, jumpEdge: false, pickEdge: false };
     let raf = 0, last = 0, acc = 0, paused = false, alive = true, k = 1, ox = 0, oy = 0, auto = null;
 
@@ -624,6 +677,10 @@
       V.W = Math.max(720, Math.min(1400, Math.round(H * r.width / r.height)));
       k = Math.min(canvas.width / V.W, canvas.height / H);
       ox = (canvas.width - V.W * k) / 2; oy = canvas.height - H * k;
+      if (arena) {
+        if (!L) L = buildArena(V.W, opts.zone);
+        else { L.plats = [L.plats[0]].concat(arenaPlanks(V.W)); L.plats[0].w = V.W + 800; L.maxX = V.W - 30; L.width = V.W; L.p.on = -1; L.p.ground = false; L.p.x = Math.min(L.p.x, L.maxX); }
+      }
     }
     function burst(x, y, n, colors, up) {
       for (let i = 0; i < n; i++) V.parts.push({ x, y, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * (up || 320) - 60, r: 3 + Math.random() * 4, life: 0.6 + Math.random() * 0.5, color: colors[i % colors.length] });
@@ -633,6 +690,7 @@
         if (e.t === 'splash') { burst(e.x, e.y, 16, ['#FFFFFF', '#BFEFF0', '#8FE0DC'], 380); V.ouch = 0.8; }
         else if (e.t === 'fruit') { burst(e.x, e.y, 8, ['#FFC93C', '#FFE58A'], 200); V.floats.push({ x: e.x, y: e.y - 10, text: '+1', color: '#C98A00', life: 0.9 }); }
         else if (e.t === 'correct') { const s = L.stations[e.i]; burst(s.x + ST.DOOR0 + e.door * ST.GAP, BASE - 120, 26, ['#FFC93C', '#FF9EB0', '#8FE0DC', '#86CF6E'], 460); V.cheer = 1.2; }
+        else if (e.t === 'catch') burst(e.x, e.y, 14, ['#FFF6D8', '#FFC93C', '#E5674F'], 300);
         else if (e.t === 'wrong') { V.ouch = 1; burst(L.p.x, BASE - 30, 10, ['#FFFFFF', '#E9E4DA'], 160); }
         else if (e.t === 'boing') burst(e.x, e.y - 30, 8, ['#F0705F', '#FFFFFF'], 200);
         else if (e.t === 'crumble') burst(e.x, e.y, 8, ['#F4DDB0', '#E2C48C'], 120);
@@ -650,6 +708,22 @@
         handle(ev); acc -= DT;
       }
       V.time += dt; V.cheer = Math.max(0, V.cheer - dt); V.ouch = Math.max(0, V.ouch - dt);
+      const pp = L.p, late = [];
+      for (const l of V.lanterns) {
+        if (l.gone) { l.gone += dt; continue; }
+        l.age += dt;
+        const s = arenaSlots(V.W)[l.slot];
+        if (l.age > 0.6 && !l.hit && pp.dead <= 0 && Math.abs(pp.x - s[0]) < 82 && pp.y - 44 < s[1] + 26 && pp.y > s[1] - 26) { l.hit = true; late.push({ t: 'catch', k: l.k, x: s[0], y: s[1] }); }
+      }
+      V.lanterns = V.lanterns.filter((l) => !l.gone || l.gone < 0.3);
+      for (const r of V.rain) {
+        if (r.y < r.land) r.y = Math.min(r.land, r.y + 300 * dt); else r.rest += dt;
+        if (!r.got && pp.dead <= 0 && Math.abs(r.x - pp.x) < 32 && Math.abs(r.y - (pp.y - 24)) < 36) { r.got = true; late.push({ t: 'fruit', x: r.x, y: r.y }); }
+      }
+      V.rain = V.rain.filter((r) => !r.got && r.rest < 6);
+      V.trail.push({ x: pp.x - pp.face * 6, y: pp.y, face: pp.face, run: pp.ground && Math.abs(pp.vx) > 20, air: !pp.ground });
+      if (V.trail.length > 26) V.trail.shift();
+      if (late.length) handle(late);
       for (const a of V.parts) { a.x += a.vx * dt; a.y += a.vy * dt; a.vy += 900 * dt; a.life -= dt; }
       V.parts = V.parts.filter((a) => a.life > 0);
       for (const f of V.floats) { f.y -= 40 * dt; f.life -= dt; }
@@ -657,7 +731,7 @@
       const s = L.cur >= 0 ? L.stations[L.cur] : null;
       let target = (s && s.reached && !s.solved) ? s.x + ST.W / 2 - V.W / 2 - 10 : L.p.x - V.W * 0.38;
       target = Math.max(-80, Math.min(L.width - V.W, target));
-      V.cam += (target - V.cam) * Math.min(1, dt * 5);
+      if (arena) V.cam = 0; else V.cam += (target - V.cam) * Math.min(1, dt * 5);
     }
     function draw() {
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -670,6 +744,7 @@
     function frame(ts) {
       if (!alive) return;
       raf = requestAnimationFrame(frame);
+      if (!L) { resize(); return; }
       const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
       if (!paused) tick(dt);
       draw();
@@ -697,10 +772,25 @@
     function onBlur() { inp.left = inp.right = inp.jump = false; }
     window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey); window.addEventListener('blur', onBlur);
     window.addEventListener('resize', resize); canvas.addEventListener('pointerdown', onTap);
-    resize(); raf = requestAnimationFrame(frame);
+    resize(); if (arena) V.cam = 0; raf = requestAnimationFrame(frame);
 
     return {
-      L, V, set, resize,
+      get L() { return L; }, V, set, resize,
+      setLanterns(labels) {
+        const slots = arenaSlots(V.W);
+        let order = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5);
+        const far = order.filter((i) => Math.abs(slots[i][0] - L.p.x) > 170 || Math.abs(slots[i][1] - (L.p.y - 24)) > 120);
+        order = far.concat(order.filter((i) => !far.includes(i)));
+        V.lanterns = V.lanterns.filter((l) => l.gone).concat(labels.map((label, k) => ({ k, label, slot: order[k], age: 0, gone: 0, hit: false })));
+      },
+      popLantern(k) { V.lanterns.forEach((l) => { if (!l.gone && (k == null || l.k === k)) l.gone = 0.001; }); },
+      cheer(sec) { V.cheer = sec; }, ouch(sec) { V.ouch = sec; },
+      rain(n) {
+        const s = L.cur >= 0 ? L.stations[L.cur] : null, lo = arena ? L.minX + 20 : s ? s.x + 30 : L.p.x - 150, hi = arena ? L.maxX - 20 : s ? s.x + ST.GATE - 30 : L.p.x + 150;
+        for (let i = 0; i < n; i++) V.rain.push({ x: lo + Math.random() * (hi - lo), y: -30 - i * 46, land: BASE - 14, rest: 0, got: false });
+      },
+      boost(sec) { L.p.boost = sec; },
+      follow(skin) { V.follow = skin; },
       setQuestion(i, labels, correct) { const s = L.stations[i]; s.labels = labels; s.correct = correct; s.locked = false; s.picked = -1; },
       pause(b) { paused = b; if (b) { inp.left = inp.right = inp.jump = false; } },
       setTouch(b) { V.touch = b; },
@@ -710,5 +800,5 @@
     };
   }
 
-  G.Obby = { H, BASE, WATER, DT, PH, ST, SETS, SKINS, build, step, clone, bot, drawCapy, create, THEMES };
+  G.Obby = { H, BASE, WATER, DT, PH, ST, SETS, SKINS, build, buildArena, arenaSlots, step, clone, bot, drawCapy, create, THEMES };
 })(typeof window !== 'undefined' ? window : globalThis);

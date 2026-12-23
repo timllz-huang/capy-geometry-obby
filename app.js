@@ -188,7 +188,7 @@
   function show(id) {
     if (cur && cur.game && id !== 'play') { cur.game.destroy(); clearInterval(cur.poll); cur = null; }
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== id; });
-    $('#miss').hidden = true; $('#done').hidden = true;
+    $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true;
     screen = id; window.scrollTo(0, 0);
     if (id === 'home') renderHome(); else if (id === 'book') renderBook(); else if (id === 'closet') renderCloset();
   }
@@ -206,18 +206,18 @@
     const d = state.day, mins = Math.floor(d.secs / 60), due = Object.keys(state.facts).filter((k) => state.facts[k].due && state.facts[k].due <= today()).length;
     let say;
     if (!Object.keys(state.facts).length) say = 'Hi, I\'m ' + runner().name + '! Start at Turn Meadow and help me reach the hot spring.';
-    else if (!d.review) say = due ? due + (due === 1 ? ' rule is' : ' rules are') + ' ready for review. Start with the warm-up.' : 'Warm up first, then pick a course on the map.';
+    else if (!d.review) say = due ? due + (due === 1 ? ' rule is' : ' rules are') + ' ready for review. Start with Lantern Catch.' : 'Warm up with Lantern Catch, then pick a course.';
     else if (d.courses < QUEST.courses) say = 'Nice warm-up. Now clear ' + (QUEST.courses - d.courses === 1 ? 'one more course.' : 'two courses.');
     else if (d.secs < QUEST.secs) say = (25 - mins) + ' minutes to go. Replay a course and chase three stars.';
     else say = 'Quest done. Time for a soak. See you tomorrow!';
     $('#speech').textContent = say;
     const items = [
-      ['Warm-up review', d.review >= 1, d.review ? 'Done' : '0 of 1', d.review],
+      ['Lantern Catch warm-up', d.review >= 1, d.review ? 'Done' : '0 of 1', d.review],
       ['Clear 2 courses', d.courses >= QUEST.courses, Math.min(d.courses, QUEST.courses) + ' of 2', Math.min(1, d.courses / QUEST.courses)],
       ['Play 25 minutes', d.secs >= QUEST.secs, Math.min(25, mins) + ' of 25 min', Math.min(1, d.secs / QUEST.secs)]
     ];
     $('#quest').innerHTML = items.map((it) => `<li class="${it[1] ? 'done' : ''}"><span class="tick"></span><span>${it[0]}</span><span class="count">${it[2]}</span><span class="bar">${it[3] > 0 ? `<i style="width:${Math.max(4, Math.round(it[3] * 100))}%"></i>` : ''}</span></li>`).join('');
-    $('#btn-review').textContent = d.review ? 'Review again' : 'Start warm-up review';
+    $('#btn-review').textContent = d.review ? 'Play Lantern Catch again' : 'Play Lantern Catch';
     renderMap();
   }
   const NODES = [[10, 70], [26, 27], [42, 70], [58, 27], [74, 70], [90, 27]];
@@ -313,58 +313,34 @@
     });
   }
 
-  /* ---------- warm-up review ---------- */
-  let rv = null;
-  function startReview() { wake(); rv = { plan: reviewPlan(), i: 0, right: 0 }; show('review'); nextReview(); }
-  function nextReview() {
-    if (rv.i >= rv.plan.length) return endReview();
-    const q = D.ask(rv.plan[rv.i]); rv.q = q;
-    $('#review-count').textContent = 'Question ' + (rv.i + 1) + ' of ' + rv.plan.length;
-    $('#quiz-q').textContent = q.q;
-    capy($('#quiz-capy'), {});
-    const box = $('#quiz-answers'); box.innerHTML = '';
-    q.options.forEach((o, k) => { const b = el('button', 'ans'); b.type = 'button'; b.textContent = o; b.addEventListener('click', () => answerReview(k)); box.appendChild(b); });
-    const fb = $('#quiz-feedback'); fb.className = 'feedback idle'; $('#quiz-rule').textContent = ''; $('#quiz-next').hidden = true;
-  }
-  function answerReview(k) {
-    const q = rv.q, ok = k === q.correct, btns = document.querySelectorAll('#quiz-answers .ans');
-    btns.forEach((b, i) => { b.disabled = true; if (i === q.correct) b.classList.add('right'); else if (i === k) b.classList.add('wrong'); });
-    record(q.fact, ok);
-    if (ok) { rv.right++; state.earned += 2; SFX.correct(); } else SFX.wrong();
-    save();
-    capy($('#quiz-capy'), ok ? { happy: true } : { sad: true });
-    $('#quiz-feedback').className = 'feedback';
-    $('#quiz-rule').textContent = (ok ? 'Yes! ' : 'Not quite. ') + D.FACT[q.fact].rule;
-    const nx = $('#quiz-next'); nx.hidden = false; nx.textContent = rv.i + 1 >= rv.plan.length ? 'Finish warm-up' : 'Next question'; nx.focus();
-  }
-  $('#quiz-next').addEventListener('click', () => { rv.i++; nextReview(); });
-  function endReview() {
-    rollDay(); state.day.review = 1; save(); checkQuest();
-    const n = rv.plan.length;
-    show('home');
-    toast('Warm-up done: ' + rv.right + ' of ' + n + ' right, ' + rv.right * 2 + ' yuzu earned.');
-  }
-  $('#btn-review').addEventListener('click', startReview);
+  $('#btn-review').addEventListener('click', () => startCatch());
   $('#btn-book').addEventListener('click', () => show('book'));
   $('#btn-closet').addEventListener('click', () => show('closet'));
   $('#mute').addEventListener('click', () => { muted = !muted; if (!muted) { wake(); tone(880, 0.1, 'sine', 0.06); } $('#mute').textContent = muted ? 'Sound off' : 'Sound on'; });
 
-  /* ---------- obby course ---------- */
+  /* ---------- play screen: obby courses and Lantern Catch ---------- */
   let touch = false;
   try { touch = window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
   window.addEventListener('touchstart', () => { if (!touch) { touch = true; if (cur && cur.game) { cur.game.setTouch(true); $('#pad').hidden = false; $('#keys').hidden = true; } } }, { passive: true });
 
-  function startCourse(zi) {
+  function beginPlay(mode, zi, plan, name) {
     wake();
-    const plan = planFor(zi);
-    cur = { zi, plan, qs: [], missed: plan.map(() => 0), earned: 0, game: null, poll: 0, shown: -1 };
+    cur = { mode, zi, plan, qs: [], missed: plan.map(() => 0), solved: plan.map(() => false), earned: 0, game: null, poll: 0, shown: -1, i: 0, corner: false, double: 0, friend: '', buffs: '' };
     show('play');
-    $('#hud-zone').textContent = D.ZONES[zi].name;
-    $('#qbanner').hidden = true; $('#pad').hidden = !touch; $('#keys').hidden = touch; $('#pad-pick').hidden = true;
-    cur.game = O.create($('#cv'), { zone: zi, stations: plan.length, seed: Math.floor(Math.random() * 1e9) + 1, hat: state.hat, skin: O.SKINS[runner().id], friends: D.shuffle(CHARS.filter((c) => c.id !== runner().id && charOpen(c))).slice(0, 2).map((c) => O.SKINS[c.id]), touch, onEvent: onGame });
+    $('#hud-zone').textContent = name;
+    $('#quit').textContent = mode === 'catch' ? 'Leave game' : 'Leave course';
+    $('#qbanner').hidden = true; $('#qcorner').hidden = true; $('#buffs').innerHTML = '';
+    $('#pad').hidden = !touch; $('#pad-pick').hidden = true; $('#keys').hidden = touch;
+    $('#keys').textContent = mode === 'catch' ? 'Move with the arrow keys or A and D. Jump with Space into the lantern with the right answer.' : 'Move with the arrow keys or A and D. Jump with Space. Fall in the water and you restart at the last flag.';
+    const me = runner().id, base = { zone: zi, hat: state.hat, skin: O.SKINS[me], touch, onEvent: onGame };
+    cur.game = O.create($('#cv'), mode === 'catch' ? Object.assign(base, { mode: 'arena' })
+      : Object.assign(base, { stations: plan.length, seed: Math.floor(Math.random() * 1e9) + 1, friends: D.shuffle(CHARS.filter((c) => c.id !== me && charOpen(c))).slice(0, 2).map((c) => O.SKINS[c.id]) }));
     updateHud();
     cur.poll = setInterval(pollGame, 100);
   }
+  function startCourse(zi) { beginPlay('course', zi, planFor(zi), D.ZONES[zi].name); }
+  function startCatch() { beginPlay('catch', [3, 2, 0, 1, 5][new Date().getDay() % 5], reviewPlan().slice(0, 8), 'Lantern Catch'); nextCatch(); }
+
   function setQuestion(i) {
     const q = D.ask(cur.plan[i]); cur.qs[i] = q;
     cur.game.setQuestion(i, q.options, q.correct);
@@ -374,67 +350,167 @@
     $('#qhint').textContent = touch ? 'Walk Capy to a door, then tap Pick to go through.' : 'Walk Capy to a door, then press E to go through.';
     cur.shown = i;
   }
+  function nextCatch() {
+    if (!cur || !cur.game) return;
+    const i = cur.i, n = cur.plan.length;
+    if (i >= n) { cur.game.cheer(9); SFX.goal(); setTimeout(finishCatch, 900); return; }
+    const q = D.ask(cur.plan[i]); cur.qs[i] = q;
+    cur.game.setLanterns(q.options);
+    $('#qcorner').classList.remove('out');
+    $('#qc-count').textContent = 'Question ' + (i + 1) + ' of ' + n;
+    $('#qc-text').textContent = q.q;
+    $('#qc-left').innerHTML = cur.plan.slice(i + 1).map(() => '<i></i>').join('');
+    cur.shown = i; cur.corner = true;
+  }
   function updateHud() {
     if (!cur) return;
     $('#hud-yuzu').innerHTML = ICON.yuzu + balance();
-    $('#hud-dots').innerHTML = cur.game.L.stations.map((s, i) => `<i class="${s.solved ? (cur.missed[i] ? 'miss' : 'ok') : ''}"></i>`).join('');
+    $('#hud-dots').innerHTML = cur.plan.map((id, i) => `<i class="${cur.solved[i] ? (cur.missed[i] ? 'miss' : 'ok') : ''}"></i>`).join('');
   }
   function pollGame() {
-    if (!cur || !cur.game) return;
-    const L = cur.game.L, s = L.cur >= 0 ? L.stations[L.cur] : null;
-    const on = !!(s && s.reached && !s.solved && cur.shown === s.i && $('#miss').hidden);
-    $('#qbanner').hidden = !on;
-    if (on) document.querySelectorAll('#qopts li').forEach((li, k) => li.classList.toggle('near', k === L.near));
-    $('#pad-pick').hidden = !(touch && L.near >= 0);
-    if (L.stations[0].reached) $('#keys').hidden = true;
+    if (!cur || !cur.game || !cur.game.L) return;
+    const L = cur.game.L, quiet = $('#miss').hidden && $('#done').hidden;
+    if (cur.mode === 'catch') {
+      $('#qcorner').hidden = !(cur.corner && quiet);
+      if (cur.i > 0) $('#keys').hidden = true;
+    } else {
+      const s = L.cur >= 0 ? L.stations[L.cur] : null;
+      const on = !!(s && s.reached && !s.solved && cur.shown === s.i && quiet);
+      $('#qbanner').hidden = !on;
+      if (on) document.querySelectorAll('#qopts li').forEach((li, k) => li.classList.toggle('near', k === L.near));
+      $('#pad-pick').hidden = !(touch && L.near >= 0);
+      if (L.stations[0].reached) $('#keys').hidden = true;
+    }
+    const chips = (cur.double > 0 ? `<span class="chip">Double yuzu: ${cur.double} left</span>` : '') + (L.p.boost > 0 ? `<span class="chip">Super jump: ${Math.ceil(L.p.boost)} s</span>` : '') + (cur.friend ? `<span class="chip">${cur.friend} tags along</span>` : '');
+    if (chips !== cur.buffs) { cur.buffs = chips; $('#buffs').innerHTML = chips; }
   }
-  function onGame(e, L) {
+  function answerRight(i, first, then) {
+    const q = cur.qs[i];
+    if (first) record(q.fact, true);
+    const mult = cur.double > 0 ? 2 : 1;
+    if (cur.double > 0) cur.double--;
+    earn((first ? 3 : 1) * mult); cur.solved[i] = true; SFX.correct(); save(); updateHud();
+    if (first) openLucky(then); else if (then) setTimeout(() => { if (cur) then(); }, 500);
+  }
+  function answerWrong(i, retry) {
+    const q = cur.qs[i];
+    if (!cur.missed[i]) record(q.fact, false);
+    cur.missed[i]++; SFX.wrong(); save();
+    cur.game.pause(true); openMiss(q, retry);
+  }
+  function onGame(e) {
     if (!cur) return;
     if (e.t === 'station') { setQuestion(e.i); SFX.fruit(); }
-    else if (e.t === 'correct') {
-      const q = cur.qs[e.i];
-      if (!cur.missed[e.i]) record(q.fact, true);
-      earn(cur.missed[e.i] ? 1 : 3); SFX.correct(); save(); updateHud();
-    } else if (e.t === 'wrong') {
-      const q = cur.qs[e.i];
-      if (!cur.missed[e.i]) record(q.fact, false);
-      cur.missed[e.i]++; SFX.wrong(); save();
-      cur.game.pause(true); openMiss(e.i, q);
+    else if (e.t === 'correct') answerRight(e.i, !cur.missed[e.i]);
+    else if (e.t === 'wrong') answerWrong(e.i, () => setQuestion(e.i));
+    else if (e.t === 'catch') {
+      const i = cur.i, q = cur.qs[i];
+      if (!q || cur.shown !== i) return;
+      if (e.k === q.correct) {
+        cur.game.popLantern(); cur.game.cheer(1.2);
+        cur.shown = -1; cur.i++; $('#qcorner').classList.add('out');
+        setTimeout(() => { if (cur && cur.shown === -1) cur.corner = false; }, 240);
+        answerRight(i, !cur.missed[i], nextCatch);
+      } else {
+        cur.game.popLantern(e.k); cur.game.ouch(1);
+        answerWrong(i, () => { const nq = D.ask(cur.plan[i]); cur.qs[i] = nq; cur.game.setLanterns(nq.options); $('#qc-text').textContent = nq.q; });
+      }
     } else if (e.t === 'fruit') { earn(1); SFX.fruit(); updateHud(); }
     else if (e.t === 'goal') { SFX.goal(); setTimeout(finishCourse, 1600); }
     else if (SFX[e.t]) SFX[e.t]();
   }
-  function openMiss(i, q) {
+  function openMiss(q, retry) {
     const f = D.FACT[q.fact];
-    $('#miss-answer').innerHTML = 'The right door was <b></b>.'; $('#miss-answer b').textContent = q.answer;
+    $('#miss-title').textContent = cur.mode === 'catch' ? 'Not that lantern' : 'Not that door';
+    $('#miss-answer').innerHTML = 'The right answer was <b></b>.'; $('#miss-answer b').textContent = q.answer;
     $('#miss-fig').innerHTML = fig(f.id); $('#miss-rule').textContent = f.rule; $('#miss-tip').innerHTML = '<b>Remember:</b> ' + f.tip;
     capy($('#miss-capy'), { sad: true });
     const ok = $('#miss-ok'); ok.disabled = true;
     $('#miss').hidden = false;
     setTimeout(() => { ok.disabled = false; ok.focus(); }, 900);
-    ok.onclick = () => { if (!cur) return; $('#miss').hidden = true; setQuestion(i); cur.game.pause(false); };
+    ok.onclick = () => { if (!cur) return; $('#miss').hidden = true; retry(); cur.game.pause(false); };
   }
-  function finishCourse() {
-    if (!cur || screen !== 'play') return;
-    const z = D.ZONES[cur.zi], misses = cur.missed.filter((m) => m > 0).length;
-    const st = misses === 0 ? 3 : misses <= 2 ? 2 : 1;
-    earn(5 + (st === 3 ? 5 : 0));
-    const first = !state.clears[z.id], had = CHARS.filter(charOpen).map((c) => c.id);
-    state.stars[z.id] = Math.max(state.stars[z.id] || 0, st); state.clears[z.id] = (state.clears[z.id] || 0) + 1;
-    rollDay(); state.day.courses++; save(); checkQuest();
-    $('#done-title').textContent = z.name + ' clear!';
+
+  /* Lucky basket: after a first-try right answer, pick one of three surprises. */
+  const BASKET = '<svg viewBox="0 0 64 56" aria-hidden="true"><path d="M14 24C14 6 50 6 50 24" fill="none" stroke="#3E2A1C" stroke-width="4" stroke-linecap="round"/><path d="M6 24h52l-6 26H12z" fill="#DFA86C" stroke="#3E2A1C" stroke-width="3.5" stroke-linejoin="round"/><path d="M10 34h44M13 43h38M22 25l3 24M32 25v24M42 25l-3 24" stroke="#3E2A1C" stroke-width="2" opacity=".45"/><circle cx="32" cy="20" r="8" fill="#FFC93C" stroke="#3E2A1C" stroke-width="3"/></svg>';
+  const PRIZES = [
+    { w: 3, text: '3 yuzu', run: () => earn(3) }, { w: 3, text: '5 yuzu', run: () => earn(5) }, { w: 2, text: '8 yuzu', run: () => earn(8) },
+    { w: 1, text: 'Jackpot! 15 yuzu', run: () => earn(15) },
+    { w: 2, text: 'Yuzu rain', note: 'Catch the falling yuzu before they roll away.', run: () => cur.game.rain(7) },
+    { w: 2, text: 'Double yuzu', note: 'Your next 2 right answers pay double.', run: () => { cur.double = 2; } },
+    { w: 2, text: 'Super jump', note: 'Capy jumps higher for 20 seconds.', run: () => cur.game.boost(20) },
+    { w: 2, text: 'A friend tags along', note: 'A friend follows you for the rest of this run.', run: () => { const f = D.shuffle(CHARS.filter((c) => c.id !== runner().id))[0]; cur.friend = f.name; cur.game.follow(O.SKINS[f.id]); } }
+  ];
+  function openLucky(then) {
+    if (!cur || !cur.game) return;
+    cur.game.pause(true);
+    const pool = PRIZES.slice(), picks = [];
+    while (picks.length < 3) {
+      let r = Math.random() * pool.reduce((a, p) => a + p.w, 0), k = 0;
+      while (r > pool[k].w) { r -= pool[k].w; k++; }
+      picks.push(pool.splice(k, 1)[0]);
+    }
+    const box = $('#baskets'); box.innerHTML = '';
+    $('#lucky-note').textContent = 'Each basket hides a different surprise.';
+    let chosen = false;
+    const close = () => {
+      $('#lucky').hidden = true; window.removeEventListener('keydown', onKey, true);
+      if (cur && cur.game) { cur.game.pause(false); if (then) then(); }
+    };
+    const choose = (k) => {
+      if (chosen || !cur || box.children[k].disabled) return;
+      chosen = true; picks[k].run(); SFX.goal(); save(); updateHud();
+      Array.from(box.children).forEach((b, j) => { b.disabled = true; b.classList.add(j === k ? 'picked' : 'other'); b.querySelector('span').textContent = picks[j].text; const kb = b.querySelector('kbd'); if (kb) kb.remove(); });
+      $('#lucky-note').textContent = picks[k].note || 'Added to your yuzu.';
+      setTimeout(close, 1500);
+    };
+    const onKey = (e) => { if (e.key === '1' || e.key === '2' || e.key === '3') { e.preventDefault(); choose(Number(e.key) - 1); } };
+    picks.forEach((p, k) => {
+      const b = el('button', 'basket', BASKET + '<span>Basket ' + (k + 1) + '</span>' + (touch ? '' : '<kbd>Press ' + (k + 1) + '</kbd>'));
+      b.type = 'button'; b.disabled = true; b.addEventListener('click', () => choose(k)); box.appendChild(b);
+    });
+    window.addEventListener('keydown', onKey, true);
+    $('#lucky').hidden = false;
+    setTimeout(() => { if (chosen) return; Array.from(box.children).forEach((b) => { b.disabled = false; }); box.children[1].focus(); }, 450);
+  }
+
+  function showDone(title, st, chips, n) {
+    $('#done-title').textContent = title;
     $('#done-stars').innerHTML = stars(st);
-    const nextZone = D.ZONES[cur.zi + 1];
-    $('#done-earn').innerHTML = `<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span><span class="chip">${cur.plan.length - misses} of ${cur.plan.length} doors first try</span>` + (first && nextZone ? `<span class="chip">${nextZone.name} is open</span>` : '')
-      + CHARS.filter((c) => charOpen(c) && !had.includes(c.id)).map((c) => `<span class="chip new">New friend: ${c.name}</span>`).join('');
+    $('#done-earn').innerHTML = chips.join('');
     $('#done-tally').innerHTML = cur.plan.map((id, i) => ({ id, m: cur.missed[i] })).sort((x, y) => (y.m > 0) - (x.m > 0))
       .map((r) => `<li class="${r.m ? 'miss' : 'ok'}">${D.FACT[r.id].title}<span>${r.m ? 'Missed, review it' : 'First try'}</span></li>`).join('');
+    $('#done-again').textContent = cur.mode === 'catch' ? 'Play again' : 'Run it again';
     capy($('#done-capy'), { happy: true });
     cur.game.pause(true);
     $('#done').hidden = false; $('#done-map').focus();
   }
+  const starsFor = (misses) => (misses === 0 ? 3 : misses <= 2 ? 2 : 1);
+  function finishCourse() {
+    if (!cur || screen !== 'play' || cur.mode !== 'course') return;
+    const z = D.ZONES[cur.zi], n = cur.plan.length, misses = cur.missed.filter((m) => m > 0).length, st = starsFor(misses);
+    earn(5 + (st === 3 ? 5 : 0));
+    const first = !state.clears[z.id], had = CHARS.filter(charOpen).map((c) => c.id);
+    state.stars[z.id] = Math.max(state.stars[z.id] || 0, st); state.clears[z.id] = (state.clears[z.id] || 0) + 1;
+    rollDay(); state.day.courses++; save(); checkQuest();
+    const nextZone = D.ZONES[cur.zi + 1];
+    showDone(z.name + ' clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} doors first try</span>`]
+      .concat(first && nextZone ? [`<span class="chip">${nextZone.name} is open</span>`] : [])
+      .concat(CHARS.filter((c) => charOpen(c) && !had.includes(c.id)).map((c) => `<span class="chip new">New friend: ${c.name}</span>`)));
+  }
+  function finishCatch() {
+    if (!cur || screen !== 'play' || cur.mode !== 'catch') return;
+    const n = cur.plan.length, misses = cur.missed.filter((m) => m > 0).length, st = starsFor(misses);
+    earn(5 + (st === 3 ? 5 : 0));
+    rollDay(); state.day.review = 1; save(); checkQuest();
+    showDone('Lantern Catch clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} lanterns first try</span>`]);
+  }
   $('#done-map').addEventListener('click', () => show('home'));
-  $('#done-again').addEventListener('click', () => { const zi = cur ? cur.zi : pendingZone; show('scroll'); startCourse(zi); });
+  $('#done-again').addEventListener('click', () => {
+    const mode = cur ? cur.mode : 'course', zi = cur ? cur.zi : pendingZone;
+    show('scroll');
+    if (mode === 'catch') startCatch(); else startCourse(zi);
+  });
   $('#quit').addEventListener('click', () => show('home'));
 
   document.querySelectorAll('#pad button').forEach((b) => {
@@ -457,5 +533,5 @@
 
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (screen === 'home') renderHome(); });
   renderHome();
-  window.__capy = { get state() { return state; }, set state(s) { state = clean(s); }, get cur() { return cur; }, startCourse, startReview, openScroll, show, finishCourse, save, renderHome };
+  window.__capy = { get state() { return state; }, set state(s) { state = clean(s); }, get cur() { return cur; }, startCourse, startCatch, openScroll, show, finishCourse, finishCatch, save, renderHome };
 })();

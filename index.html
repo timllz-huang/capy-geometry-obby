@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Capy's Geometry Obby</title>
-<meta name="claude:search" content="Capy's Geometry Obby is a capybara obstacle-course game for practising Year 5 and 6 geometry facts. The player jumps across lily pads, rafts and logs on an adventure map of six zones, and answers angle, symmetry and 3D shape questions by choosing answer doors at each checkpoint. It has a daily warm-up review, a fact book with mastery levels, eight capybara characters and hats to unlock, drawn in a cute hot-spring sticker style. Also a maths platformer, obby quiz or revision game.">
+<meta name="claude:search" content="Capy's Geometry Obby is a capybara obstacle-course game for practising Year 5 and 6 geometry facts. The player jumps across lily pads and rafts on an adventure map, picks answer doors at checkpoints, and in Lantern Catch jumps into the lantern showing the right answer. Right answers earn lucky baskets with surprises like yuzu rain. It has a fact book, eight capybara characters and hats, in a cute hot-spring sticker style. Also a maths platformer or revision game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Mochiy+Pop+One&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@ p{margin:0}button{font:inherit;color:inherit}
       <h2>Today's quest</h2>
       <ol class="quest" id="quest"></ol>
       <div class="side-actions">
-        <button class="btn" id="btn-review" type="button">Start warm-up review</button>
+        <button class="btn" id="btn-review" type="button">Play Lantern Catch</button>
         <button class="btn alt" id="btn-book" type="button">Open Fact Book</button>
         <button class="btn alt" id="btn-closet" type="button">Choose friends and hats</button>
       </div>
@@ -182,35 +182,6 @@ p{margin:0}button{font:inherit;color:inherit}
   <div class="hats" id="hats"></div>
 </main>
 
-<!-- ================= Warm-up review ================= -->
-<style>
-.quiz{padding:24px;display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px 24px;align-items:start;max-width:860px;width:100%;margin:0 auto}
-.quiz canvas{width:150px;height:130px}
-.quiz .q{font-size:clamp(18px,2.4vw,22px);font-weight:700;line-height:1.4;align-self:center}
-.answers{grid-column:1/3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.ans{font:600 19px/1.3 var(--body);min-height:64px;padding:12px 16px;border:3px solid var(--ink);border-radius:18px;background:var(--paper);box-shadow:0 4px 0 var(--ink);cursor:pointer;text-align:center}
-.ans:hover:not([disabled]){background:#FFF3CC}
-.ans[disabled]{cursor:default;box-shadow:0 2px 0 var(--ink);transform:translateY(2px)}
-.ans.right{background:#CFF0C4}.ans.wrong{background:#F9CFC6}
-.feedback{grid-column:1/3;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:#E9F7F3;border:3px solid var(--ink);border-radius:18px;padding:14px 16px;min-height:76px}
-.feedback p{flex:1 1 280px;font-weight:700;line-height:1.45}
-.feedback.idle{background:transparent;border-color:transparent}
-@media (max-width:560px){.quiz{grid-template-columns:1fr;padding:18px}.quiz canvas{display:none}.answers,.feedback{grid-column:1}.answers{grid-template-columns:1fr}}
-</style>
-<main class="screen" id="review" hidden>
-  <header class="top">
-    <button class="btn alt" data-go="home" type="button">Back to map</button>
-    <h1>Warm-up review</h1>
-    <span class="chip" id="review-count"></span>
-  </header>
-  <section class="sticker quiz" id="quiz">
-    <canvas id="quiz-capy" width="300" height="260"></canvas>
-    <p class="q" id="quiz-q"></p>
-    <div class="answers" id="quiz-answers"></div>
-    <div class="feedback idle" id="quiz-feedback"><p id="quiz-rule"></p><button class="btn" id="quiz-next" type="button" hidden>Next question</button></div>
-  </section>
-</main>
-
 <!-- ================= Obby course ================= -->
 <style>
 #play{position:fixed;inset:0;max-width:none;padding:0;display:block;background:#BDE8F0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -231,6 +202,23 @@ p{margin:0}button{font:inherit;color:inherit}
 .qopts li b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--spring);color:#fff;font:400 12px var(--display);border:2px solid var(--ink)}
 .qopts li.near span{color:var(--spring-deep);text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
 .qhint{font-size:13.5px;color:var(--muted);font-weight:700}
+.qcorner{position:absolute;left:16px;top:68px;width:min(320px,29vw);padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px;transform-origin:top left;transition:transform .22s,opacity .22s}
+.qcorner.out{transform:scale(.6) rotate(-6deg);opacity:0}
+.qcorner .qtext{font-size:clamp(15px,1.7vw,18px)}
+.qc-count{font:400 13px var(--display);color:var(--spring-deep)}
+.qc-left{display:flex;flex-wrap:wrap;gap:5px}
+.qc-left i{width:14px;height:18px;border-radius:6px;border:2.5px solid var(--ink);background:#FFF6D8}
+.buffs{position:absolute;right:16px;top:68px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.buffs .chip{background:#FFF3CC;height:36px;font-size:14px}
+.baskets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.basket{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:132px;padding:12px 8px;border:3px solid var(--ink);border-radius:20px;background:#FFF3CC;box-shadow:0 5px 0 var(--ink);cursor:pointer;font:600 16px/1.3 var(--body);text-align:center;transition:transform .08s}
+.basket svg{width:64px;height:56px}
+.basket:hover:not([disabled]){transform:translateY(-3px)}
+.basket[disabled]{cursor:default}
+.basket.picked{background:#CFF0C4}
+.basket.other{opacity:.45;box-shadow:0 2px 0 var(--ink)}
+.basket kbd{font:400 12px var(--display);color:var(--muted)}
+.lucky-note{min-height:26px;font-weight:700;text-align:center}
 .keys{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(255,253,246,.92);border:3px solid var(--ink);border-radius:999px;padding:7px 18px;font-weight:700;font-size:14px;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
 .pad{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;padding:16px 18px calc(16px + env(safe-area-inset-bottom));pointer-events:none}
 .pad div{display:flex;gap:14px;align-items:flex-end}
@@ -257,8 +245,9 @@ p{margin:0}button{font:inherit;color:inherit}
 .tally li.ok span{color:var(--leaf)}.tally li.miss span{color:var(--coral)}
 .earn{display:flex;flex-wrap:wrap;gap:10px}
 @media (max-width:480px){.rulebox{grid-template-columns:1fr;justify-items:center;text-align:center}.hud-mid b{display:none}}
-@media (max-height:480px){.qbanner{top:58px;padding:8px 16px}.qopts,.qhint{display:none}.qtext{font-size:16px}.hud{padding:8px 12px}.pad button{width:64px;height:64px}.pad #pad-jump{width:78px;height:78px}.keys{display:none}}
+@media (max-height:480px){.qcorner{top:56px;padding:8px 12px;gap:4px}.qcorner .qtext{font-size:13.5px;line-height:1.3}.qc-left{display:none}.buffs{top:56px}.basket{min-height:96px}.basket svg{width:44px;height:38px}.qbanner{top:58px;padding:8px 16px}.qopts,.qhint{display:none}.qtext{font-size:16px}.hud{padding:8px 12px}.pad button{width:64px;height:64px}.pad #pad-jump{width:78px;height:78px}.keys{display:none}}
 @media (orientation:portrait) and (max-width:600px){#play::after{content:"Turn your device sideways to run the course.";position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:32px;text-align:center;background:var(--steam);font:400 22px/1.4 var(--display)}#play .hud{z-index:6}#play .hud-mid,#play .hud .right{display:none}}
+@media (max-width:520px){.baskets{gap:8px}.basket{font-size:14px}}
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--ink);color:#FFFDF6;font-weight:700;padding:12px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:40;max-width:calc(100% - 32px);text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -274,6 +263,12 @@ p{margin:0}button{font:inherit;color:inherit}
     <ol class="qopts" id="qopts"></ol>
     <p class="qhint" id="qhint"></p>
   </section>
+  <section class="sticker qcorner" id="qcorner" hidden aria-live="polite">
+    <p class="qc-count" id="qc-count"></p>
+    <p class="qtext" id="qc-text"></p>
+    <div class="qc-left" id="qc-left" aria-hidden="true"></div>
+  </section>
+  <div class="buffs" id="buffs"></div>
   <p class="keys" id="keys">Move with the arrow keys or A and D. Jump with Space. Fall in the water and you restart at the last flag.</p>
   <div class="pad" id="pad" hidden>
     <div>
@@ -293,6 +288,13 @@ p{margin:0}button{font:inherit;color:inherit}
     <div class="rulebox"><div id="miss-fig"></div><p id="miss-rule"></p></div>
     <p class="tip" id="miss-tip"></p>
     <div class="actions"><button class="btn" id="miss-ok" type="button">Try a new question</button></div>
+  </section>
+</div>
+<div class="overlay" id="lucky" hidden>
+  <section class="sticker dialog" role="dialog" aria-modal="true" aria-labelledby="lucky-title">
+    <h2 id="lucky-title">Right first time! Pick a lucky basket</h2>
+    <div class="baskets" id="baskets"></div>
+    <p class="lucky-note" id="lucky-note">Each basket hides a different surprise.</p>
   </section>
 </div>
 <div class="overlay" id="done" hidden>
