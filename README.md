@@ -25,6 +25,30 @@ A capybara obstacle-course game for practising Year 5 and 6 geometry facts: turn
 - `data.js`: zones, rules and question bank
 - `figs.js`: small diagrams for the rule cards
 - `engine.js`: obstacle-course engine and drawing
-- `app.js`: screens, progress and rewards
+- `app.js`: screens, progress, rewards and accounts
+- `config.js`: address of the accounts API (empty = accounts off)
+- `worker/`: accounts API for Cloudflare (optional)
 
-Progress is saved in the browser (localStorage), so play on the same device and browser to keep it.
+## Saving progress
+
+- Without an account, progress is saved in the browser (localStorage), so play on the same device and browser to keep it.
+- With friend accounts switched on, players sign in with an email and password and their progress follows them to any device.
+
+## Friend accounts (optional, free)
+
+The `worker/` folder holds a small Cloudflare Worker with a D1 database. It stores, per account: email, nickname, a salted password hash and one saved-progress record. No emails are sent.
+
+Set-up, once:
+
+1. In Cloudflare, create a D1 database named `capy-geometry` and run `worker/schema.sql` in its console.
+2. Put the database id in `worker/wrangler.toml`, then deploy the Worker from the `worker/` folder (`npx wrangler deploy`, or connect this repository in Workers and set the root directory to `worker`).
+3. Put the Worker address in `config.js` (`window.CAPY_API = 'https://...workers.dev'`) and push.
+
+Settings in `worker/wrangler.toml`:
+
+- `ALLOWED_ORIGINS`: the sites allowed to call the API.
+- `MAX_USERS`: registration closes at this many accounts (50 to start).
+
+Password reset: there is no reset email. Either delete the row in the `users` table so the player can register again, or set an `ADMIN_KEY` secret on the Worker and call `POST /api/admin/reset` with header `X-Admin-Key` and body `{"email": "...", "newPassword": "..."}`.
+
+Players can delete their own account and saved progress from the account dialog in the game.

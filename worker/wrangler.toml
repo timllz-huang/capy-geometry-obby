@@ -1,0 +1,15 @@
+name = "capy-geometry-api"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[vars]
+# Sites allowed to call this API (comma separated).
+ALLOWED_ORIGINS = "https://timllz-huang.github.io"
+# Registration closes once this many accounts exist.
+MAX_USERS = "50"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "capy-geometry"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"

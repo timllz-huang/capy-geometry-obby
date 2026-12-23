@@ -87,12 +87,60 @@
   function rollDay() { if (state.day.d !== today()) state.day = { d: today(), review: 0, courses: 0, secs: 0, bonus: 0 }; }
   rollDay();
 
+  /* Friend accounts: used on the GitHub site when config.js names the accounts API. */
+  const API = (!window.claude && typeof window.CAPY_API === 'string') ? window.CAPY_API.replace(/\/+$/, '') : '';
+  const SKEY = 'capy-session';
+  let session = null, cloudTimer = 0, cloudBusy = false, cloudDirty = false;
+  if (API) { try { session = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { session = null; } }
+  if (session && !(session.token && session.email)) session = null;
+  async function api(path, method, body) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (session) headers.Authorization = 'Bearer ' + session.token;
+    let r;
+    try { r = await fetch(API + path, { method: method || 'GET', headers, body: body ? JSON.stringify(body) : undefined, keepalive: method === 'PUT' }); }
+    catch (e) { throw new Error('Could not reach the game server. Check the internet connection and try again.'); }
+    let data = {};
+    try { data = await r.json(); } catch (e) { /* empty reply */ }
+    if (!r.ok) { const err = new Error(data.error || 'Something went wrong. Try again.'); err.status = r.status; throw err; }
+    return data;
+  }
+  function cloudLater() { cloudDirty = true; if (!cloudTimer) cloudTimer = setTimeout(() => { cloudTimer = 0; cloudPush(); }, 4000); }
+  async function cloudPush() {
+    if (!session || cloudBusy || !cloudDirty) return;
+    cloudBusy = true; cloudDirty = false;
+    try { await api('/api/progress', 'PUT', { progress: state }); }
+    catch (e) { if (e.status === 401) dropSession('Your sign-in ran out. Sign in again to keep saving.'); else cloudDirty = true; }
+    cloudBusy = false;
+  }
+  function dropSession(msg) {
+    session = null; cloudDirty = false;
+    try { localStorage.removeItem(SKEY); } catch (e) { /* ignore */ }
+    renderAcct(); if (msg) toast(msg);
+  }
+  function localSave() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
+  function adopt(data) {
+    session = { token: data.token, email: data.user.email, nickname: data.user.nickname };
+    try { localStorage.setItem(SKEY, JSON.stringify(session)); } catch (e) { /* ignore */ }
+    if (data.progress) state = merge(state, clean(data.progress));
+    rollDay(); state.savedAt = Date.now(); localSave(); cloudDirty = true; cloudPush();
+  }
+  async function cloudPull() {
+    if (!session) return;
+    try {
+      const d = await api('/api/progress');
+      if (d.progress) { state = merge(state, clean(d.progress)); rollDay(); localSave(); if (screen === 'home') renderHome(); }
+      cloudDirty = true; cloudPush();
+    } catch (e) { if (e.status === 401) dropSession('Your sign-in ran out. Sign in again to keep saving.'); }
+  }
+  function wipeLocal() { state = fresh(); rollDay(); localSave(); }
+
   let db = null, remoteOk = false, dirty = false, busy = false, pushTimer = 0;
   function save() {
     state.savedAt = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
     dirty = true;
     if (remoteOk && !pushTimer) pushTimer = setTimeout(() => { pushTimer = 0; push(); }, 5000);
+    if (session) cloudLater();
   }
   async function push() {
     if (!remoteOk || busy || !dirty) return;
@@ -116,7 +164,7 @@
   (async function initRemote() {
     try { if (!(window.claude && window.claude.use)) return; db = await window.claude.use('db'); if (db) pull(0); } catch (e) { /* no saved-progress service here */ }
   })();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { save(); push(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { save(); push(); cloudPush(); } });
 
   /* ---------- mastery ---------- */
   const STEP = [1, 2, 4, 7];
@@ -200,8 +248,9 @@
     const sn = streakNow();
     $('#st-streak').innerHTML = ICON.flame + sn + ' day streak';
     const total = totalStars();
-    $('#st-stars').innerHTML = ICON.star(true) + total + ' of 18 stars';
+    $('#st-stars').innerHTML = ICON.star(true) + total + ' / 18';
     $('#mute').textContent = muted ? 'Sound off' : 'Sound on';
+    renderAcct();
     capy($('#home-capy'), { happy: questDone() });
     const d = state.day, mins = Math.floor(d.secs / 60), due = Object.keys(state.facts).filter((k) => state.facts[k].due && state.facts[k].due <= today()).length;
     let say;
@@ -520,6 +569,66 @@
     b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   });
+
+  /* ---------- account dialog ---------- */
+  let acctMode = 'in';
+  function renderAcct() {
+    const b = $('#acct'); b.hidden = !API;
+    b.textContent = session ? session.nickname : 'Sign in';
+    b.title = session ? 'Signed in as ' + session.email : 'Sign in to save progress on any device';
+  }
+  function setAcctMode(m) {
+    acctMode = m;
+    $('#tab-in').classList.toggle('on', m === 'in'); $('#tab-up').classList.toggle('on', m === 'up');
+    $('#lab-nick').hidden = m === 'in';
+    $('#acct-go').textContent = m === 'in' ? 'Sign in' : 'Create account';
+    $('#acct-pass').autocomplete = m === 'in' ? 'current-password' : 'new-password';
+    $('#acct-err').textContent = '';
+  }
+  function openAccount() {
+    $('#acct-title').textContent = session ? 'Your account' : 'Save your progress';
+    $('#acct-out').hidden = !!session; $('#acct-in').hidden = !session;
+    if (session) $('#acct-who').textContent = 'Signed in as ' + session.nickname + ' (' + session.email + ')';
+    else setAcctMode(acctMode);
+    $('#acct-pass').value = ''; $('#acct-delpass').value = ''; $('#acct-delerr').textContent = '';
+    $('#account').hidden = false;
+    (session ? $('#acct-signout') : $('#acct-email')).focus();
+  }
+  const closeAccount = () => { $('#account').hidden = true; };
+  $('#acct').addEventListener('click', openAccount);
+  $('#acct-close').addEventListener('click', closeAccount);
+  $('#tab-in').addEventListener('click', () => setAcctMode('in'));
+  $('#tab-up').addEventListener('click', () => setAcctMode('up'));
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#account').hidden) closeAccount(); });
+  $('#acct-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('#acct-email').value.trim(), password = $('#acct-pass').value, nickname = $('#acct-nick').value.trim(), err = $('#acct-err'), go = $('#acct-go');
+    if (acctMode === 'up' && !nickname) { err.textContent = 'Pick a nickname.'; $('#acct-nick').focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { err.textContent = 'Enter a full email address, like name@example.com.'; $('#acct-email').focus(); return; }
+    if (password.length < 8) { err.textContent = 'Use a password of 8 or more characters.'; $('#acct-pass').focus(); return; }
+    err.textContent = ''; go.disabled = true; go.textContent = acctMode === 'in' ? 'Signing in…' : 'Creating account…';
+    try {
+      const data = await api(acctMode === 'in' ? '/api/login' : '/api/register', 'POST', { email, password, nickname });
+      adopt(data); $('#acct-pass').value = ''; acctMode = 'in'; closeAccount(); renderHome();
+      toast('Signed in as ' + session.nickname + '. Progress now saves to this account.');
+    } catch (x) { err.textContent = x.message; }
+    go.disabled = false; go.textContent = acctMode === 'in' ? 'Sign in' : 'Create account';
+  });
+  $('#acct-signout').addEventListener('click', async () => {
+    const b = $('#acct-signout'); b.disabled = true;
+    cloudDirty = true; await cloudPush();
+    if (session) { try { await api('/api/logout', 'POST'); } catch (e) { /* signing out locally anyway */ } }
+    dropSession(); wipeLocal(); b.disabled = false; closeAccount(); renderHome();
+    toast('Signed out. This browser is ready for the next player.');
+  });
+  $('#acct-delete').addEventListener('click', async () => {
+    const err = $('#acct-delerr'), password = $('#acct-delpass').value;
+    if (!password) { err.textContent = 'Type the password to delete the account.'; return; }
+    try { await api('/api/account', 'DELETE', { password }); }
+    catch (x) { err.textContent = x.message; return; }
+    dropSession(); wipeLocal(); closeAccount(); renderHome(); toast('Account deleted.');
+  });
+  if (session) cloudPull();
 
   /* ---------- play-time clock (counts only while someone is playing) ---------- */
   let lastInput = Date.now(), told = false;
