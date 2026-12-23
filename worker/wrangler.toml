@@ -12,4 +12,4 @@ MAX_USERS = "50"
 [[d1_databases]]
 binding = "DB"
 database_name = "capy-geometry"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "755b30a4-77bb-466c-bf9a-04b6b3ddf854"
