@@ -1,0 +1,461 @@
+'use strict';
+/* Capy's Geometry Obby: screens, progress, rewards and saving. */
+(function () {
+  const D = window.CapyData, O = window.Obby, fig = window.CapyFig;
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+  const ICON = {
+    yuzu: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="8" fill="#FFC93C" stroke="#3E2A1C" stroke-width="2.4"/><ellipse cx="16.5" cy="5.5" rx="4.2" ry="2.3" transform="rotate(-30 16.5 5.5)" fill="#6DB35A" stroke="#3E2A1C" stroke-width="2"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.2 4 6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0C5.500 9.900 8.800 7.300 12 2.500z" fill="#E5674F" stroke="#3E2A1C" stroke-width="2.4" stroke-linejoin="round"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#3E2A1C" stroke-width="2.6"/><rect x="5" y="11" width="14" height="10" rx="3" fill="#FFFDF6" stroke="#3E2A1C" stroke-width="2.4"/></svg>',
+    star: (on) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.9-4.6 4.500 1.100 6.400L12 17.400l-5.700 3.100 1.100-6.400-4.600-4.500 6.400-.9z" fill="${on ? '#FFC93C' : '#FFFFFF'}" stroke="#3E2A1C" stroke-width="2.2" stroke-linejoin="round"/></svg>`
+  };
+  const stars = (n) => [0, 1, 2].map((i) => ICON.star(i < n)).join('');
+
+  const HATS = [
+    { id: 'yuzu', name: 'Yuzu', cost: 0 }, { id: 'towel', name: 'Onsen towel', cost: 40 }, { id: 'straw', name: 'Straw hat', cost: 80 },
+    { id: 'flower', name: 'Flower crown', cost: 120 }, { id: 'bow', name: 'Big bow', cost: 160 }, { id: 'crown', name: 'Gold crown', cost: 300 },
+    { id: 'none', name: 'No hat', cost: 0 }
+  ];
+  const HAT = {}; HATS.forEach((h) => { HAT[h.id] = h; });
+  /* Runners: Capy is ready from the start; each friend joins when a course is cleared. */
+  const CHARS = [
+    { id: 'capy', name: 'Capy', line: 'Calm, steady and always hungry.' },
+    { id: 'mochi', name: 'Mochi', line: 'Soft, sweet and a little bit squishy.', zone: 0 },
+    { id: 'kuri', name: 'Kuri', line: 'A toasty chestnut explorer.', zone: 1 },
+    { id: 'sakura', name: 'Sakura', line: 'Collects petals wherever she goes.', zone: 2 },
+    { id: 'matcha', name: 'Matcha', line: 'Sleepy tea lover with a sprout.', zone: 3 },
+    { id: 'sora', name: 'Sora', line: 'Head always in the clouds.', zone: 4 },
+    { id: 'goldie', name: 'Goldie', line: 'Shines after climbing the summit.', zone: 5 },
+    { id: 'cosmo', name: 'Cosmo', line: 'Only appears for star collectors.', stars: 18 }
+  ];
+  const CHAR = {}; CHARS.forEach((c) => { CHAR[c.id] = c; });
+  const QUEST = { courses: 2, secs: 25 * 60 };
+
+  /* ---------- dates ---------- */
+  const dayStr = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const today = () => dayStr(new Date());
+  const addDays = (s, n) => { const a = s.split('-').map(Number); return dayStr(new Date(a[0], a[1] - 1, a[2] + n)); };
+  const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+  /* ---------- progress state ---------- */
+  const KEY = 'capy-geometry-obby-v1', DOC = 'progress/main';
+  const num = (v, max) => { v = Math.floor(Number(v)); return Number.isFinite(v) && v > 0 ? Math.min(v, max || 1e9) : 0; };
+  const fresh = () => ({ v: 1, earned: 0, spent: 0, hats: ['yuzu', 'none'], hat: 'yuzu', char: 'capy', facts: {}, stars: {}, clears: {}, streak: { n: 0, last: '' }, day: { d: '', review: 0, courses: 0, secs: 0, bonus: 0 }, savedAt: 0 });
+  function clean(s) {
+    const f = fresh();
+    if (!s || typeof s !== 'object') return f;
+    f.earned = num(s.earned); f.spent = Math.min(num(s.spent), f.earned);
+    if (Array.isArray(s.hats)) s.hats.forEach((h) => { if (HAT[h] && !f.hats.includes(h)) f.hats.push(h); });
+    f.hat = HAT[s.hat] && f.hats.includes(s.hat) ? s.hat : 'yuzu';
+    f.char = CHAR[s.char] ? s.char : 'capy';
+    if (s.facts && typeof s.facts === 'object') {
+      D.FACTS.forEach((x) => {
+        const r = s.facts[x.id];
+        if (r && typeof r === 'object') f.facts[x.id] = { box: num(r.box, 4), due: isDay(r.due) ? r.due : '', up: isDay(r.up) ? r.up : '', t: num(r.t, 1e14), ok: num(r.ok), no: num(r.no) };
+      });
+    }
+    D.ZONES.forEach((z) => {
+      if (s.stars && s.stars[z.id]) f.stars[z.id] = num(s.stars[z.id], 3);
+      if (s.clears && s.clears[z.id]) f.clears[z.id] = num(s.clears[z.id]);
+    });
+    if (s.streak && isDay(s.streak.last)) f.streak = { n: num(s.streak.n), last: s.streak.last };
+    if (s.day && isDay(s.day.d)) f.day = { d: s.day.d, review: num(s.day.review, 1), courses: num(s.day.courses), secs: num(s.day.secs, 86400), bonus: num(s.day.bonus, 1) };
+    f.savedAt = num(s.savedAt, 1e14);
+    return f;
+  }
+  function merge(a, b) {
+    const m = fresh(), newer = a.savedAt >= b.savedAt ? a : b;
+    m.earned = Math.max(a.earned, b.earned); m.spent = Math.min(Math.max(a.spent, b.spent), m.earned);
+    a.hats.concat(b.hats).forEach((h) => { if (!m.hats.includes(h)) m.hats.push(h); });
+    m.hat = m.hats.includes(newer.hat) ? newer.hat : 'yuzu'; m.char = newer.char;
+    D.FACTS.forEach((x) => { const p = a.facts[x.id], q = b.facts[x.id]; const r = p && q ? (p.t >= q.t ? p : q) : (p || q); if (r) m.facts[x.id] = Object.assign({}, r); });
+    D.ZONES.forEach((z) => {
+      const st = Math.max(a.stars[z.id] || 0, b.stars[z.id] || 0), cl = Math.max(a.clears[z.id] || 0, b.clears[z.id] || 0);
+      if (st) m.stars[z.id] = st; if (cl) m.clears[z.id] = cl;
+    });
+    m.streak = a.streak.last === b.streak.last ? { n: Math.max(a.streak.n, b.streak.n), last: a.streak.last } : Object.assign({}, a.streak.last > b.streak.last ? a.streak : b.streak);
+    if (a.day.d === b.day.d) m.day = { d: a.day.d, review: Math.max(a.day.review, b.day.review), courses: Math.max(a.day.courses, b.day.courses), secs: Math.max(a.day.secs, b.day.secs), bonus: Math.max(a.day.bonus, b.day.bonus) };
+    else m.day = Object.assign({}, a.day.d > b.day.d ? a.day : b.day);
+    m.savedAt = Math.max(a.savedAt, b.savedAt);
+    return m;
+  }
+  let state = fresh();
+  try { const raw = localStorage.getItem(KEY); if (raw) state = clean(JSON.parse(raw)); } catch (e) { /* storage unavailable: play without it */ }
+  const balance = () => state.earned - state.spent;
+  function rollDay() { if (state.day.d !== today()) state.day = { d: today(), review: 0, courses: 0, secs: 0, bonus: 0 }; }
+  rollDay();
+
+  let db = null, remoteOk = false, dirty = false, busy = false, pushTimer = 0;
+  function save() {
+    state.savedAt = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    dirty = true;
+    if (remoteOk && !pushTimer) pushTimer = setTimeout(() => { pushTimer = 0; push(); }, 5000);
+  }
+  async function push() {
+    if (!remoteOk || busy || !dirty) return;
+    busy = true; dirty = false;
+    try { await db.doc(DOC).set(JSON.parse(JSON.stringify(state))); } catch (e) { dirty = true; }
+    busy = false;
+  }
+  async function pull(attempt) {
+    try {
+      const snap = await db.doc(DOC).get();
+      const fromCache = !!(snap && snap.metadata && snap.metadata.fromCache);
+      if (snap && snap.exists) {
+        const remote = clean(snap.data()), before = JSON.stringify(state);
+        state = merge(state, remote); rollDay();
+        if (JSON.stringify(state) !== before) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } if (screen === 'home') renderHome(); }
+        if (!fromCache) { remoteOk = true; dirty = JSON.stringify(state) !== JSON.stringify(remote); push(); }
+      } else if (snap && !fromCache) { remoteOk = true; if (state.earned > 0 || Object.keys(state.facts).length) { dirty = true; push(); } }
+      if (!remoteOk && attempt < 5) setTimeout(() => pull(attempt + 1), 4000);
+    } catch (e) { if (attempt < 3) setTimeout(() => pull(attempt + 1), 6000); }
+  }
+  (async function initRemote() {
+    try { if (!(window.claude && window.claude.use)) return; db = await window.claude.use('db'); if (db) pull(0); } catch (e) { /* no saved-progress service here */ }
+  })();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { save(); push(); } });
+
+  /* ---------- mastery ---------- */
+  const STEP = [1, 2, 4, 7];
+  function record(id, ok) {
+    const f = state.facts[id] || (state.facts[id] = { box: 0, due: '', up: '', t: 0, ok: 0, no: 0 });
+    if (ok) { f.ok++; if (f.up !== today()) { f.box = Math.min(4, f.box + 1); f.up = today(); } f.due = addDays(today(), STEP[Math.max(0, f.box - 1)]); }
+    else { f.no++; f.box = 0; f.up = ''; f.due = today(); }
+    f.t = Date.now();
+  }
+  const weakness = (id) => { const f = state.facts[id]; return f ? f.box * 10 - Math.min(9, f.no) + (f.due && f.due <= today() ? -5 : 0) : -20; };
+  const byWeak = (ids) => D.shuffle(ids).sort((a, b) => weakness(a) - weakness(b));
+  const zoneFacts = (zid) => D.FACTS.filter((f) => f.zone === zid).map((f) => f.id);
+  const totalStars = () => D.ZONES.reduce((n, z) => n + (state.stars[z.id] || 0), 0);
+  const charOpen = (c) => c.zone != null ? !!state.clears[D.ZONES[c.zone].id] : c.stars ? totalStars() >= c.stars : true;
+  const runner = () => (CHAR[state.char] && charOpen(CHAR[state.char]) ? CHAR[state.char] : CHAR.capy);
+  const unlocked = (i) => i === 0 || (i === 5 ? [0, 1, 2, 3, 4].every((k) => state.clears[D.ZONES[k].id]) : !!state.clears[D.ZONES[i - 1].id]);
+  function planFor(zi) {
+    const own = zoneFacts(D.ZONES[zi].id);
+    if (zi === 5) return D.shuffle(own.concat(byWeak(D.FACTS.filter((f) => f.zone !== 'boss').map((f) => f.id)).slice(0, 7)));
+    return own.concat(byWeak(own).slice(0, Math.max(0, 8 - own.length))).slice(0, 8);
+  }
+  function reviewPlan() {
+    const seen = byWeak(Object.keys(state.facts));
+    const fill = D.FACTS.filter((f, i) => !state.facts[f.id] && unlocked(D.ZONES.findIndex((z) => z.id === f.zone))).map((f) => f.id);
+    let plan = seen.concat(fill).slice(0, 10);
+    for (let i = 0; plan.length < 10; i++) plan.push(plan[i % plan.length]);
+    return plan;
+  }
+
+  /* ---------- sound ---------- */
+  let ac = null, muted = false;
+  function wake() { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; } }
+  function tone(f0, dur, type, vol, f1, delay) {
+    if (muted || !ac) return;
+    try {
+      const t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(vol || 0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) { /* ignore */ }
+  }
+  const SFX = {
+    jump: () => tone(380, 0.11, 'square', 0.03, 620), land: () => {}, fruit: () => tone(990, 0.09, 'sine', 0.07, 1320),
+    correct: () => { tone(660, 0.12, 'triangle', 0.09); tone(880, 0.12, 'triangle', 0.09, 0, 0.1); tone(1320, 0.2, 'triangle', 0.09, 0, 0.2); },
+    wrong: () => tone(220, 0.3, 'sawtooth', 0.05, 110), splash: () => tone(420, 0.35, 'sine', 0.08, 70),
+    boing: () => tone(180, 0.22, 'square', 0.04, 560), goal: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.22, 'triangle', 0.09, 0, i * 0.11))
+  };
+
+  /* ---------- small helpers ---------- */
+  function capy(canvas, o) {
+    const c = canvas.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+    O.drawCapy(c, canvas.width * 0.46, canvas.height * 0.93, canvas.width / 118, Object.assign({ hat: state.hat, skin: O.SKINS[runner().id] }, o || {}));
+  }
+  let toastTimer = 0;
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3600); }
+  function earn(n) { state.earned += n; if (cur) cur.earned += n; }
+  function questDone() { return state.day.review >= 1 && state.day.courses >= QUEST.courses && state.day.secs >= QUEST.secs; }
+  function checkQuest() {
+    if (!questDone() || state.day.bonus) return;
+    state.day.bonus = 1; state.earned += 10;
+    state.streak = { n: state.streak.last === addDays(today(), -1) ? state.streak.n + 1 : 1, last: today() };
+    save(); toast('Quest done! 10 bonus yuzu. Capy is ready for a soak.');
+  }
+  const streakNow = () => (state.streak.last === today() || state.streak.last === addDays(today(), -1)) ? state.streak.n : 0;
+
+  /* ---------- screens ---------- */
+  let screen = 'home', cur = null, pendingZone = 0;
+  function show(id) {
+    if (cur && cur.game && id !== 'play') { cur.game.destroy(); clearInterval(cur.poll); cur = null; }
+    document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== id; });
+    $('#miss').hidden = true; $('#done').hidden = true;
+    screen = id; window.scrollTo(0, 0);
+    if (id === 'home') renderHome(); else if (id === 'book') renderBook(); else if (id === 'closet') renderCloset();
+  }
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+
+  function renderHome() {
+    rollDay();
+    $('#st-yuzu').innerHTML = ICON.yuzu + balance() + ' yuzu';
+    const sn = streakNow();
+    $('#st-streak').innerHTML = ICON.flame + sn + ' day streak';
+    const total = totalStars();
+    $('#st-stars').innerHTML = ICON.star(true) + total + ' of 18 stars';
+    $('#mute').textContent = muted ? 'Sound off' : 'Sound on';
+    capy($('#home-capy'), { happy: questDone() });
+    const d = state.day, mins = Math.floor(d.secs / 60), due = Object.keys(state.facts).filter((k) => state.facts[k].due && state.facts[k].due <= today()).length;
+    let say;
+    if (!Object.keys(state.facts).length) say = 'Hi, I\'m ' + runner().name + '! Start at Turn Meadow and help me reach the hot spring.';
+    else if (!d.review) say = due ? due + (due === 1 ? ' rule is' : ' rules are') + ' ready for review. Start with the warm-up.' : 'Warm up first, then pick a course on the map.';
+    else if (d.courses < QUEST.courses) say = 'Nice warm-up. Now clear ' + (QUEST.courses - d.courses === 1 ? 'one more course.' : 'two courses.');
+    else if (d.secs < QUEST.secs) say = (25 - mins) + ' minutes to go. Replay a course and chase three stars.';
+    else say = 'Quest done. Time for a soak. See you tomorrow!';
+    $('#speech').textContent = say;
+    const items = [
+      ['Warm-up review', d.review >= 1, d.review ? 'Done' : '0 of 1', d.review],
+      ['Clear 2 courses', d.courses >= QUEST.courses, Math.min(d.courses, QUEST.courses) + ' of 2', Math.min(1, d.courses / QUEST.courses)],
+      ['Play 25 minutes', d.secs >= QUEST.secs, Math.min(25, mins) + ' of 25 min', Math.min(1, d.secs / QUEST.secs)]
+    ];
+    $('#quest').innerHTML = items.map((it) => `<li class="${it[1] ? 'done' : ''}"><span class="tick"></span><span>${it[0]}</span><span class="count">${it[2]}</span><span class="bar">${it[3] > 0 ? `<i style="width:${Math.max(4, Math.round(it[3] * 100))}%"></i>` : ''}</span></li>`).join('');
+    $('#btn-review').textContent = d.review ? 'Review again' : 'Start warm-up review';
+    renderMap();
+  }
+  const NODES = [[10, 70], [26, 27], [42, 70], [58, 27], [74, 70], [90, 27]];
+  function renderMap() {
+    const map = $('#map');
+    let dpath = '';
+    NODES.forEach((p, i) => {
+      const x = p[0] * 10, y = p[1] * 3.8 - 22;
+      if (!i) dpath = `M${x} ${y}`; else { const q = NODES[i - 1], qx = q[0] * 10, qy = q[1] * 3.8 - 22; dpath += ` C${qx + 70} ${qy} ${x - 70} ${y} ${x} ${y}`; }
+    });
+    let html = `<svg viewBox="0 0 1000 380" preserveAspectRatio="none" aria-hidden="true"><path class="trail" d="${dpath}"/></svg>`;
+    const next = D.ZONES.findIndex((z, i) => unlocked(i) && !state.stars[z.id]);
+    D.ZONES.forEach((z, i) => {
+      const open = unlocked(i), th = O.THEMES[i];
+      html += `<button type="button" class="node${open ? '' : ' locked'}${i === next ? ' next' : ''}" data-zone="${i}" style="left:${NODES[i][0]}%;top:${NODES[i][1]}%" aria-label="${z.name}: ${z.sub}${open ? '' : ' (locked)'}">`
+        + `<span class="isle" style="background:linear-gradient(${th.sky[0]} 45%,${th.grass} 45% 62%,${th.water} 62%)">${open ? '<b>' + (i + 1) + '</b>' : ICON.lock}</span>`
+        + `<span class="nname">${z.name}</span><span class="stars">${stars(state.stars[z.id] || 0)}</span></button>`;
+    });
+    map.innerHTML = html;
+    map.querySelectorAll('.node').forEach((b) => b.addEventListener('click', () => {
+      const i = Number(b.dataset.zone);
+      if (!unlocked(i)) { toast(i === 5 ? 'Clear the first five courses to open Steam Summit.' : 'Clear ' + D.ZONES[i - 1].name + ' first.'); return; }
+      openScroll(i);
+    }));
+  }
+
+  function factCard(f, withMastery) {
+    const r = state.facts[f.id];
+    let html = fig(f.id) + `<h3>${f.title}</h3><p class="rule">${f.rule}</p><p class="tip"><b>Remember:</b> ${f.tip}</p>`;
+    if (withMastery) {
+      const box = r ? r.box : 0;
+      html += `<div class="mast"><span class="pips" aria-label="Mastery ${box} of 4">${[0, 1, 2, 3].map((i) => `<i class="${i < box ? 'on' : ''}"></i>`).join('')}</span><span>${r ? 'Right ' + r.ok + ', missed ' + r.no : 'Not tried yet'}</span></div>`;
+    }
+    return el('article', 'sticker fact', html);
+  }
+  function openScroll(zi) {
+    pendingZone = zi;
+    const z = D.ZONES[zi];
+    $('#scroll-title').textContent = z.name + ' scroll';
+    const box = $('#scroll-cards'); box.innerHTML = '';
+    const ids = zi === 5 ? zoneFacts('boss') : zoneFacts(z.id);
+    ids.forEach((id) => box.appendChild(factCard(D.FACT[id], false)));
+    show('scroll');
+  }
+  $('#scroll-start').addEventListener('click', () => startCourse(pendingZone));
+
+  function renderBook() {
+    const recs = D.FACTS.map((f) => state.facts[f.id]).filter(Boolean);
+    const mastered = recs.filter((r) => r.box >= 3).length, ok = recs.reduce((a, r) => a + r.ok, 0), no = recs.reduce((a, r) => a + r.no, 0);
+    const due = recs.filter((r) => r.due && r.due <= today()).length;
+    $('#book-chip').innerHTML = ICON.star(true) + mastered + ' of ' + D.FACTS.length + ' mastered';
+    $('#book-summary').innerHTML = [[mastered + ' of ' + D.FACTS.length, 'rules mastered (3 dots or more)'], [ok, 'right on the first try'], [no, 'misses so far'], [due, 'rules ready for review today']]
+      .map((x) => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+    const body = $('#book-body'); body.innerHTML = '';
+    D.ZONES.forEach((z) => {
+      body.appendChild(el('div', 'zone-head', `<h2>${z.name}</h2><span>${z.id === 'boss' ? 'Boss challenge rules' : z.sub}</span>`));
+      const grid = el('div', 'cards');
+      zoneFacts(z.id).forEach((id) => grid.appendChild(factCard(D.FACT[id], true)));
+      body.appendChild(grid);
+    });
+  }
+
+  function renderCloset() {
+    $('#closet-yuzu').innerHTML = ICON.yuzu + balance() + ' yuzu';
+    const team = $('#chars'); team.innerHTML = '';
+    const me = runner().id;
+    CHARS.forEach((ch) => {
+      const open = charOpen(ch), on = me === ch.id;
+      const card = el('article', 'sticker hat' + (on ? ' worn' : '') + (open ? '' : ' shut'));
+      const cv = el('canvas'); cv.width = 260; cv.height = 228; card.appendChild(cv); capy(cv, { skin: O.SKINS[ch.id], hat: on ? state.hat : 'none', happy: on });
+      card.appendChild(el('h3', '', ch.name));
+      card.appendChild(el('p', 'price', open ? ch.line : (ch.zone != null ? 'Joins when you clear ' + D.ZONES[ch.zone].name : 'Joins when you earn all 18 stars')));
+      const b = el('button', 'btn' + (on || !open ? ' alt' : ''), on ? 'Running now' : open ? 'Run as ' + ch.name : 'Not here yet');
+      b.type = 'button'; b.disabled = on || !open;
+      b.addEventListener('click', () => { state.char = ch.id; save(); renderCloset(); toast(ch.name + ' is ready to run.'); });
+      card.appendChild(b); team.appendChild(card);
+    });
+    const box = $('#hats'); box.innerHTML = '';
+    HATS.forEach((h) => {
+      const owned = state.hats.includes(h.id), worn = state.hat === h.id;
+      const card = el('article', 'sticker hat' + (worn ? ' worn' : ''));
+      const cv = el('canvas'); cv.width = 260; cv.height = 228; card.appendChild(cv); capy(cv, { hat: h.id, happy: worn });
+      card.appendChild(el('h3', '', h.name));
+      card.appendChild(el('p', 'price', owned ? (worn ? 'Wearing now' : 'In the closet') : ICON.yuzu + h.cost + ' yuzu'));
+      const short = h.cost - balance();
+      const b = el('button', 'btn' + (owned ? ' alt' : ''), worn ? 'Wearing' : owned ? 'Wear ' + h.name.toLowerCase() : short > 0 ? 'Need ' + short + ' more' : 'Buy for ' + h.cost);
+      b.type = 'button'; b.disabled = worn || (!owned && short > 0);
+      b.addEventListener('click', () => {
+        if (!owned) { state.spent += h.cost; state.hats.push(h.id); toast(h.name + ' added to the closet.'); }
+        state.hat = h.id; save(); renderCloset();
+      });
+      card.appendChild(b); box.appendChild(card);
+    });
+  }
+
+  /* ---------- warm-up review ---------- */
+  let rv = null;
+  function startReview() { wake(); rv = { plan: reviewPlan(), i: 0, right: 0 }; show('review'); nextReview(); }
+  function nextReview() {
+    if (rv.i >= rv.plan.length) return endReview();
+    const q = D.ask(rv.plan[rv.i]); rv.q = q;
+    $('#review-count').textContent = 'Question ' + (rv.i + 1) + ' of ' + rv.plan.length;
+    $('#quiz-q').textContent = q.q;
+    capy($('#quiz-capy'), {});
+    const box = $('#quiz-answers'); box.innerHTML = '';
+    q.options.forEach((o, k) => { const b = el('button', 'ans'); b.type = 'button'; b.textContent = o; b.addEventListener('click', () => answerReview(k)); box.appendChild(b); });
+    const fb = $('#quiz-feedback'); fb.className = 'feedback idle'; $('#quiz-rule').textContent = ''; $('#quiz-next').hidden = true;
+  }
+  function answerReview(k) {
+    const q = rv.q, ok = k === q.correct, btns = document.querySelectorAll('#quiz-answers .ans');
+    btns.forEach((b, i) => { b.disabled = true; if (i === q.correct) b.classList.add('right'); else if (i === k) b.classList.add('wrong'); });
+    record(q.fact, ok);
+    if (ok) { rv.right++; state.earned += 2; SFX.correct(); } else SFX.wrong();
+    save();
+    capy($('#quiz-capy'), ok ? { happy: true } : { sad: true });
+    $('#quiz-feedback').className = 'feedback';
+    $('#quiz-rule').textContent = (ok ? 'Yes! ' : 'Not quite. ') + D.FACT[q.fact].rule;
+    const nx = $('#quiz-next'); nx.hidden = false; nx.textContent = rv.i + 1 >= rv.plan.length ? 'Finish warm-up' : 'Next question'; nx.focus();
+  }
+  $('#quiz-next').addEventListener('click', () => { rv.i++; nextReview(); });
+  function endReview() {
+    rollDay(); state.day.review = 1; save(); checkQuest();
+    const n = rv.plan.length;
+    show('home');
+    toast('Warm-up done: ' + rv.right + ' of ' + n + ' right, ' + rv.right * 2 + ' yuzu earned.');
+  }
+  $('#btn-review').addEventListener('click', startReview);
+  $('#btn-book').addEventListener('click', () => show('book'));
+  $('#btn-closet').addEventListener('click', () => show('closet'));
+  $('#mute').addEventListener('click', () => { muted = !muted; if (!muted) { wake(); tone(880, 0.1, 'sine', 0.06); } $('#mute').textContent = muted ? 'Sound off' : 'Sound on'; });
+
+  /* ---------- obby course ---------- */
+  let touch = false;
+  try { touch = window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
+  window.addEventListener('touchstart', () => { if (!touch) { touch = true; if (cur && cur.game) { cur.game.setTouch(true); $('#pad').hidden = false; $('#keys').hidden = true; } } }, { passive: true });
+
+  function startCourse(zi) {
+    wake();
+    const plan = planFor(zi);
+    cur = { zi, plan, qs: [], missed: plan.map(() => 0), earned: 0, game: null, poll: 0, shown: -1 };
+    show('play');
+    $('#hud-zone').textContent = D.ZONES[zi].name;
+    $('#qbanner').hidden = true; $('#pad').hidden = !touch; $('#keys').hidden = touch; $('#pad-pick').hidden = true;
+    cur.game = O.create($('#cv'), { zone: zi, stations: plan.length, seed: Math.floor(Math.random() * 1e9) + 1, hat: state.hat, skin: O.SKINS[runner().id], friends: D.shuffle(CHARS.filter((c) => c.id !== runner().id && charOpen(c))).slice(0, 2).map((c) => O.SKINS[c.id]), touch, onEvent: onGame });
+    updateHud();
+    cur.poll = setInterval(pollGame, 100);
+  }
+  function setQuestion(i) {
+    const q = D.ask(cur.plan[i]); cur.qs[i] = q;
+    cur.game.setQuestion(i, q.options, q.correct);
+    $('#qtext').textContent = q.q;
+    $('#qopts').innerHTML = q.options.map((o, k) => `<li><b>${'ABCD'[k]}</b><span></span></li>`).join('');
+    document.querySelectorAll('#qopts span').forEach((s, k) => { s.textContent = q.options[k]; });
+    $('#qhint').textContent = touch ? 'Walk Capy to a door, then tap Pick to go through.' : 'Walk Capy to a door, then press E to go through.';
+    cur.shown = i;
+  }
+  function updateHud() {
+    if (!cur) return;
+    $('#hud-yuzu').innerHTML = ICON.yuzu + balance();
+    $('#hud-dots').innerHTML = cur.game.L.stations.map((s, i) => `<i class="${s.solved ? (cur.missed[i] ? 'miss' : 'ok') : ''}"></i>`).join('');
+  }
+  function pollGame() {
+    if (!cur || !cur.game) return;
+    const L = cur.game.L, s = L.cur >= 0 ? L.stations[L.cur] : null;
+    const on = !!(s && s.reached && !s.solved && cur.shown === s.i && $('#miss').hidden);
+    $('#qbanner').hidden = !on;
+    if (on) document.querySelectorAll('#qopts li').forEach((li, k) => li.classList.toggle('near', k === L.near));
+    $('#pad-pick').hidden = !(touch && L.near >= 0);
+    if (L.stations[0].reached) $('#keys').hidden = true;
+  }
+  function onGame(e, L) {
+    if (!cur) return;
+    if (e.t === 'station') { setQuestion(e.i); SFX.fruit(); }
+    else if (e.t === 'correct') {
+      const q = cur.qs[e.i];
+      if (!cur.missed[e.i]) record(q.fact, true);
+      earn(cur.missed[e.i] ? 1 : 3); SFX.correct(); save(); updateHud();
+    } else if (e.t === 'wrong') {
+      const q = cur.qs[e.i];
+      if (!cur.missed[e.i]) record(q.fact, false);
+      cur.missed[e.i]++; SFX.wrong(); save();
+      cur.game.pause(true); openMiss(e.i, q);
+    } else if (e.t === 'fruit') { earn(1); SFX.fruit(); updateHud(); }
+    else if (e.t === 'goal') { SFX.goal(); setTimeout(finishCourse, 1600); }
+    else if (SFX[e.t]) SFX[e.t]();
+  }
+  function openMiss(i, q) {
+    const f = D.FACT[q.fact];
+    $('#miss-answer').innerHTML = 'The right door was <b></b>.'; $('#miss-answer b').textContent = q.answer;
+    $('#miss-fig').innerHTML = fig(f.id); $('#miss-rule').textContent = f.rule; $('#miss-tip').innerHTML = '<b>Remember:</b> ' + f.tip;
+    capy($('#miss-capy'), { sad: true });
+    const ok = $('#miss-ok'); ok.disabled = true;
+    $('#miss').hidden = false;
+    setTimeout(() => { ok.disabled = false; ok.focus(); }, 900);
+    ok.onclick = () => { if (!cur) return; $('#miss').hidden = true; setQuestion(i); cur.game.pause(false); };
+  }
+  function finishCourse() {
+    if (!cur || screen !== 'play') return;
+    const z = D.ZONES[cur.zi], misses = cur.missed.filter((m) => m > 0).length;
+    const st = misses === 0 ? 3 : misses <= 2 ? 2 : 1;
+    earn(5 + (st === 3 ? 5 : 0));
+    const first = !state.clears[z.id], had = CHARS.filter(charOpen).map((c) => c.id);
+    state.stars[z.id] = Math.max(state.stars[z.id] || 0, st); state.clears[z.id] = (state.clears[z.id] || 0) + 1;
+    rollDay(); state.day.courses++; save(); checkQuest();
+    $('#done-title').textContent = z.name + ' clear!';
+    $('#done-stars').innerHTML = stars(st);
+    const nextZone = D.ZONES[cur.zi + 1];
+    $('#done-earn').innerHTML = `<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span><span class="chip">${cur.plan.length - misses} of ${cur.plan.length} doors first try</span>` + (first && nextZone ? `<span class="chip">${nextZone.name} is open</span>` : '')
+      + CHARS.filter((c) => charOpen(c) && !had.includes(c.id)).map((c) => `<span class="chip new">New friend: ${c.name}</span>`).join('');
+    $('#done-tally').innerHTML = cur.plan.map((id, i) => ({ id, m: cur.missed[i] })).sort((x, y) => (y.m > 0) - (x.m > 0))
+      .map((r) => `<li class="${r.m ? 'miss' : 'ok'}">${D.FACT[r.id].title}<span>${r.m ? 'Missed, review it' : 'First try'}</span></li>`).join('');
+    capy($('#done-capy'), { happy: true });
+    cur.game.pause(true);
+    $('#done').hidden = false; $('#done-map').focus();
+  }
+  $('#done-map').addEventListener('click', () => show('home'));
+  $('#done-again').addEventListener('click', () => { const zi = cur ? cur.zi : pendingZone; show('scroll'); startCourse(zi); });
+  $('#quit').addEventListener('click', () => show('home'));
+
+  document.querySelectorAll('#pad button').forEach((b) => {
+    const k = b.dataset.k;
+    const down = (e) => { e.preventDefault(); if (cur && cur.game) cur.game.set(k, true); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } };
+    const up = () => { if (cur && cur.game) cur.game.set(k, false); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  /* ---------- play-time clock (counts only while someone is playing) ---------- */
+  let lastInput = Date.now(), told = false;
+  ['pointerdown', 'keydown'].forEach((n) => window.addEventListener(n, () => { lastInput = Date.now(); }, true));
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastInput > 60000) return;
+    rollDay(); state.day.secs++;
+    if (state.day.secs % 15 === 0) { save(); if (screen === 'home') renderHome(); }
+    if (state.day.secs >= QUEST.secs && !told) { told = true; save(); checkQuest(); if (!questDone()) toast('25 minutes played today. Finish the quest list to keep your streak.'); if (screen === 'home') renderHome(); }
+  }, 1000);
+
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (screen === 'home') renderHome(); });
+  renderHome();
+  window.__capy = { get state() { return state; }, set state(s) { state = clean(s); }, get cur() { return cur; }, startCourse, startReview, openScroll, show, finishCourse, save, renderHome };
+})();
