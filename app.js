@@ -196,10 +196,13 @@
   }
 
   /* ---------- sound ---------- */
-  let ac = null, muted = false;
+  /* audio setting: 2 = music and sound effects, 1 = sound effects only, 0 = silent */
+  let ac = null, audio = 2;
+  try { const v = localStorage.getItem('capy-audio'); if (v === '0' || v === '1' || v === '2') audio = Number(v); } catch (e) { /* ignore */ }
+  const AUDIO_LABEL = ['Sound off', 'Music off', 'Music on'], AUDIO_TIP = ['Everything is silent', 'Sound effects only', 'Music and sound effects are on'];
   function wake() { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; } }
   function tone(f0, dur, type, vol, f1, delay) {
-    if (muted || !ac) return;
+    if (audio === 0 || !ac) return;
     try {
       const t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
       o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -213,6 +216,68 @@
     wrong: () => tone(220, 0.3, 'sawtooth', 0.05, 110), splash: () => tone(420, 0.35, 'sine', 0.08, 70),
     boing: () => tone(180, 0.22, 'square', 0.04, 560), goal: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.22, 'triangle', 0.09, 0, i * 0.11))
   };
+
+  /* ---------- music: an original happy loop, made with the browser's sound generator ---------- */
+  const TUNE = (() => {
+    const H = -1, R = null; // H holds the note before it, R is a rest; numbers are MIDI notes, 8 steps per bar
+    const A1 = [76, 79, 84, 79, 76, 79, 81, 79], A2 = [77, 81, 84, 81, 79, 76, 74, H], A3 = [76, 79, 84, 79, 81, 84, 83, 81], A4 = [79, 76, 74, 76, 72, H, H, R], A5 = [79, 76, 74, 71, 72, H, 84, R];
+    const B1 = [81, 81, 79, 76, 77, 77, 76, 72], B2 = [74, 76, 77, 81, 79, H, 76, H], B3 = [81, 81, 79, 76, 77, 79, 81, 84], B4 = [83, 81, 79, 77, 79, H, H, R];
+    const a1 = [48, 55, 48, 55], a2 = [53, 53, 55, 55], a3 = [48, 55, 57, 52], a4 = [55, 50, 48, 48], b1 = [57, 52, 53, 48], b2 = [50, 57, 55, 50], b3 = [57, 52, 53, 53], b4 = [55, 50, 55, 43];
+    return { mel: [].concat(A1, A2, A3, A4, A1, A2, A3, A5, B1, B2, B3, B4, A1, A2, A3, A4), bass: [].concat(a1, a2, a3, a4, a1, a2, a3, a4, b1, b2, b3, b4, a1, a2, a3, a4) };
+  })();
+  const KEYSHIFT = [0, 2, -3, 5, -5, 3]; // each zone plays the tune in its own key
+  const mus = { on: false, timer: 0, step: 0, next: 0, shift: 0, eighth: 0.227, gain: null, noise: null };
+  function musNote(midi, t, dur, type, vol) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(mus.gain); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function musTick() {
+    if (!mus.on || !ac) return;
+    if (mus.next < ac.currentTime - 0.2) mus.next = ac.currentTime + 0.05;
+    try {
+      while (mus.next < ac.currentTime + 0.35) {
+        const n = TUNE.mel.length, i = mus.step % n, m = TUNE.mel[i], t = mus.next;
+        if (m != null && m !== -1) {
+          let hold = 1;
+          while (TUNE.mel[(i + hold) % n] === -1 && hold < 4) hold++;
+          musNote(m + mus.shift, t, mus.eighth * hold * 0.9, 'triangle', 0.17);
+          musNote(m + mus.shift + 12, t, mus.eighth * 0.5, 'sine', 0.03);
+        }
+        if (i % 2 === 0) musNote(TUNE.bass[i / 2] + mus.shift, t, mus.eighth * 1.7, 'triangle', 0.14);
+        else {
+          const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+          s.buffer = mus.noise; f.type = 'highpass'; f.frequency.value = 6000;
+          g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+          s.connect(f); f.connect(g); g.connect(mus.gain); s.start(t); s.stop(t + 0.06);
+        }
+        mus.step++; mus.next += mus.eighth;
+      }
+    } catch (e) { musicStop(); }
+  }
+  function musicStart(c) {
+    musicStop();
+    if (audio !== 2 || !ac) return;
+    try {
+      if (!mus.noise) { mus.noise = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.06), ac.sampleRate); const d = mus.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      mus.gain = ac.createGain(); mus.gain.gain.value = 0.5; mus.gain.connect(ac.destination);
+      mus.shift = KEYSHIFT[c.zi] || 0; mus.eighth = 30 / (c.mode === 'catch' ? 126 : c.zi === 5 ? 144 : 132);
+      mus.step = 0; mus.next = ac.currentTime + 0.15; mus.on = true;
+      mus.timer = setInterval(musTick, 90); musTick();
+    } catch (e) { mus.on = false; }
+  }
+  function musicStop() {
+    if (!mus.on) return;
+    mus.on = false; clearInterval(mus.timer);
+    const g = mus.gain;
+    try { g.gain.setTargetAtTime(0, ac.currentTime, 0.04); } catch (e) { /* ignore */ }
+    setTimeout(() => { try { g.disconnect(); } catch (e) { /* ignore */ } }, 500);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') musicStop();
+    else if (screen === 'play' && cur && audio === 2) musicStart(cur);
+  });
 
   /* ---------- small helpers ---------- */
   function capy(canvas, o) {
@@ -236,6 +301,7 @@
   let screen = 'home', cur = null, pendingZone = 0;
   function show(id) {
     if (cur && cur.game && id !== 'play') { cur.game.destroy(); clearInterval(cur.poll); cur = null; }
+    if (id !== 'play') musicStop();
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== id; });
     $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true; $('#fb').hidden = true;
     screen = id; window.scrollTo(0, 0);
@@ -250,7 +316,7 @@
     $('#st-streak').innerHTML = ICON.flame + sn + ' day streak';
     const total = totalStars();
     $('#st-stars').innerHTML = ICON.star(true) + total + ' / 18';
-    $('#mute').textContent = muted ? 'Sound off' : 'Sound on';
+    renderAudio();
     renderAcct();
     capy($('#home-capy'), { happy: questDone() });
     const d = state.day, mins = Math.floor(d.secs / 60), due = Object.keys(state.facts).filter((k) => state.facts[k].due && state.facts[k].due <= today()).length;
@@ -366,7 +432,16 @@
   $('#btn-review').addEventListener('click', () => startCatch());
   $('#btn-book').addEventListener('click', () => show('book'));
   $('#btn-closet').addEventListener('click', () => show('closet'));
-  $('#mute').addEventListener('click', () => { muted = !muted; if (!muted) { wake(); tone(880, 0.1, 'sine', 0.06); } $('#mute').textContent = muted ? 'Sound off' : 'Sound on'; });
+  function renderAudio() { ['#mute', '#hud-audio'].forEach((s) => { const b = $(s); b.textContent = AUDIO_LABEL[audio]; b.title = AUDIO_TIP[audio]; }); }
+  function cycleAudio() {
+    audio = (audio + 2) % 3; // Music on -> Music off -> Sound off -> Music on
+    try { localStorage.setItem('capy-audio', String(audio)); } catch (e) { /* ignore */ }
+    wake(); renderAudio();
+    if (audio === 1) tone(880, 0.1, 'sine', 0.06);
+    if (audio === 2 && screen === 'play' && cur) musicStart(cur); else musicStop();
+  }
+  $('#mute').addEventListener('click', cycleAudio);
+  $('#hud-audio').addEventListener('click', cycleAudio);
 
   /* ---------- play screen: obby courses and Lantern Catch ---------- */
   let touch = false;
@@ -386,7 +461,7 @@
     const me = runner().id, base = { zone: zi, hat: state.hat, skin: O.SKINS[me], touch, onEvent: onGame };
     cur.game = O.create($('#cv'), mode === 'catch' ? Object.assign(base, { mode: 'arena' })
       : Object.assign(base, { stations: plan.length, seed: Math.floor(Math.random() * 1e9) + 1, friends: D.shuffle(CHARS.filter((c) => c.id !== me && charOpen(c))).slice(0, 2).map((c) => O.SKINS[c.id]) }));
-    updateHud();
+    updateHud(); renderAudio(); musicStart(cur);
     cur.poll = setInterval(pollGame, 100);
   }
   function startCourse(zi) { beginPlay('course', zi, planFor(zi), D.ZONES[zi].name); }
@@ -746,5 +821,5 @@
 
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (screen === 'home') renderHome(); });
   renderHome();
-  window.__capy = { get state() { return state; }, set state(s) { state = clean(s); }, get cur() { return cur; }, startCourse, startCatch, openScroll, show, finishCourse, finishCatch, save, renderHome };
+  window.__capy = { get music() { return { on: mus.on, step: mus.step, gain: mus.gain, ctx: ac, audio }; }, get state() { return state; }, set state(s) { state = clean(s); }, get cur() { return cur; }, startCourse, startCatch, openScroll, show, finishCourse, finishCatch, save, renderHome };
 })();

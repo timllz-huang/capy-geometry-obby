@@ -18,6 +18,7 @@ A capybara obstacle-course game for practising Year 5 and 6 geometry facts: turn
 - Pick a door: E
 - Pick a lucky basket: 1, 2 or 3
 - Touch screens get on-screen buttons. Hold phones sideways.
+- The sound button cycles through music on, music off (sound effects only) and sound off. The tune is original and generated in the browser, so there are no audio files.
 
 ## Files
 
