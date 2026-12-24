@@ -108,6 +108,7 @@ p{margin:0}button{font:inherit;color:inherit}
       <ol class="quest" id="quest"></ol>
       <div class="side-actions">
         <button class="btn" id="btn-review" type="button">Play Lantern Catch</button>
+        <button class="btn alt" id="btn-timer" type="button">Start 10-minute timer</button>
         <button class="btn alt" id="btn-book" type="button">Open Fact Book</button>
         <button class="btn alt" id="btn-closet" type="button">Choose friends and hats</button>
         <button class="btn alt" id="btn-feedback" type="button" hidden>Send feedback</button>
@@ -145,7 +146,7 @@ p{margin:0}button{font:inherit;color:inherit}
 .hat{padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
 .hat canvas{width:130px;height:114px}
 .hat .price{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:700;color:var(--muted);min-height:48px;font-size:15px;line-height:1.35}
-.hat.shut canvas{filter:grayscale(1) opacity(.45)}
+.hat.shut canvas{filter:grayscale(.3) opacity(.62)}
 .hat .btn{margin-top:auto}
 .chip.new{background:#FFF3CC}
 .hat .price svg{width:18px;height:18px}
@@ -178,10 +179,10 @@ p{margin:0}button{font:inherit;color:inherit}
     <span class="chip" id="closet-yuzu"></span>
   </header>
   <h2>Choose your runner</h2>
-  <p class="lede">A new friend joins each time you clear a course for the first time. Friends you have met wait for you in the hot spring.</p>
+  <p class="lede">Every friend is a capybara in a different costume. They join when you clear courses, earn stars, master rules, keep a streak or spend yuzu, and they wait for you in the hot spring.</p>
   <div class="hats" id="chars"></div>
   <h2>Hats</h2>
-  <p class="lede">Spend yuzu on hats. A right door earns 3 yuzu on the first try and 1 after a miss.</p>
+  <p class="lede">Spend yuzu on hats. A hat sits on any costume that leaves the top of the head free.</p>
   <div class="hats" id="hats"></div>
 </main>
 
@@ -223,6 +224,8 @@ p{margin:0}button{font:inherit;color:inherit}
 .qc-count{font:400 13px var(--display);color:var(--spring-deep)}
 .qc-left{display:flex;flex-wrap:wrap;gap:5px}
 .qc-left i{width:14px;height:18px;border-radius:6px;border:2.5px solid var(--ink);background:#FFF6D8}
+#hud-timer{font-family:var(--display);font-weight:400;min-width:74px;justify-content:center}
+#hud-timer.low{background:#F9CFC6}
 .buffs{position:absolute;right:16px;top:68px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
 .buffs .chip{background:#FFF3CC;height:36px;font-size:14px}
 .baskets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
@@ -309,7 +312,7 @@ p{margin:0}button{font:inherit;color:inherit}
   <div class="hud">
     <div class="left"><button class="btn alt" id="quit" type="button">Leave course</button></div>
     <div class="hud-mid"><b id="hud-zone"></b><span class="dots" id="hud-dots"></span></div>
-    <div class="right"><button class="btn alt" id="hud-audio" type="button">Music on</button><span class="chip" id="hud-yuzu"></span></div>
+    <div class="right"><span class="chip" id="hud-timer" title="Time left on the 10-minute timer" hidden></span><button class="btn alt" id="hud-audio" type="button">Music on</button><span class="chip" id="hud-yuzu"></span></div>
   </div>
   <section class="sticker qbanner" id="qbanner" hidden aria-live="polite">
     <p class="qtext" id="qtext"></p>
@@ -348,6 +351,13 @@ p{margin:0}button{font:inherit;color:inherit}
     <h2 id="lucky-title">Right first time! Pick a lucky basket</h2>
     <div class="baskets" id="baskets"></div>
     <p class="lucky-note" id="lucky-note">Each basket hides a different surprise.</p>
+  </section>
+</div>
+<div class="overlay" id="timeup" hidden>
+  <section class="sticker dialog" role="dialog" aria-modal="true" aria-labelledby="timeup-title">
+    <div class="head"><canvas id="timeup-capy" width="208" height="180"></canvas><div><h2 id="timeup-title">10 minutes are up!</h2><p class="answer">Here is what you did on the clock.</p></div></div>
+    <div class="earn" id="timeup-stats"></div>
+    <div class="actions"><button class="btn alt" id="timeup-again" type="button">Start another 10 minutes</button><button class="btn" id="timeup-keep" type="button">Keep playing</button></div>
   </section>
 </div>
 <div class="overlay" id="done" hidden>
@@ -409,6 +419,7 @@ p{margin:0}button{font:inherit;color:inherit}
 <script src="config.js"></script>
 <script src="data.js"></script>
 <script src="figs.js"></script>
+<script src="art.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
 </body>

@@ -334,16 +334,9 @@
     { sky: ['#31416E', '#F4AFA6'], sun: '#FFE9C9', far: '#EDF2F9', near: '#BFCCE3', grass: '#F6F9FD', dirt: '#A2AEC5', water: '#5AB8C6', deep: '#3B92A5' }
   ];
 
-  const SKINS = {
-    capy: { body: '#C08A57', head: '#C99562', leg: '#9A6A40', nose: '#6B4428', blush: 'rgba(255,140,150,.6)' },
-    mochi: { body: '#FBEFD9', head: '#FFF6E6', leg: '#E3CBA8', nose: '#B58B67', blush: 'rgba(255,125,150,.8)', mark: 'cheeks' },
-    kuri: { body: '#7A4E32', head: '#87583A', leg: '#5C3A24', nose: '#3E2416', blush: 'rgba(255,150,140,.55)', mark: 'muzzle' },
-    sakura: { body: '#F7B6C6', head: '#FAC4D1', leg: '#E293A9', nose: '#B8607A', blush: 'rgba(255,105,140,.6)', mark: 'petal' },
-    matcha: { body: '#A9CF8A', head: '#B7D99A', leg: '#86B068', nose: '#5B7F44', blush: 'rgba(255,150,150,.65)', mark: 'sprout' },
-    sora: { body: '#9CCBEA', head: '#AED6F0', leg: '#78AED2', nose: '#4F7FA3', blush: 'rgba(255,150,170,.65)', mark: 'cloud' },
-    goldie: { body: '#F5C542', head: '#F9D262', leg: '#D9A31F', nose: '#9A6B0E', blush: 'rgba(255,125,115,.65)', mark: 'spark' },
-    cosmo: { body: '#6C5BB5', head: '#7B6AC4', leg: '#51439A', nose: '#2F2666', blush: 'rgba(255,150,205,.7)', mark: 'stars' }
-  };
+  /* Characters are drawn by art.js. A "skin" is just the costume id wrapped in an object. */
+  const ART = G.CapyArt || null, SKINS = {};
+  if (ART) Object.keys(ART.COSTUMES).forEach((k) => { SKINS[k] = { costume: k }; });
 
   function rr(c, x, y, w, h, r) {
     c.beginPath();
@@ -352,75 +345,10 @@
   }
   function fs(c, fill, lw) { c.fillStyle = fill; c.fill(); c.lineWidth = lw || 3; c.strokeStyle = INK; c.stroke(); }
 
-  function drawHat(c, hat) {
-    c.lineWidth = 2.4; c.strokeStyle = INK; c.lineJoin = 'round';
-    if (hat === 'yuzu') {
-      c.beginPath(); c.arc(25, -70, 9.5, 0, 7); fs(c, '#FFC93C', 2.4);
-      c.beginPath(); c.ellipse(31, -80, 6, 3.2, -0.6, 0, 7); fs(c, '#6DB35A', 2);
-    } else if (hat === 'towel') {
-      rr(c, 11, -69, 30, 10, 4); fs(c, '#FFFFFF', 2.4);
-      c.beginPath(); c.moveTo(13, -64); c.lineTo(39, -64); c.strokeStyle = '#5EC6C8'; c.lineWidth = 2.4; c.stroke();
-    } else if (hat === 'straw') {
-      c.beginPath(); c.ellipse(25, -62, 25, 5.5, 0, 0, 7); fs(c, '#F3D58A', 2.4);
-      c.beginPath(); c.moveTo(11, -63); c.quadraticCurveTo(25, -88, 39, -63); c.closePath(); fs(c, '#F3D58A', 2.4);
-      c.beginPath(); c.moveTo(13, -66); c.lineTo(37, -66); c.strokeStyle = '#E5674F'; c.lineWidth = 3.4; c.stroke();
-    } else if (hat === 'flower') {
-      [[13, -63, '#FF9EB0'], [25, -67, '#FFFFFF'], [37, -63, '#FFC93C']].forEach((f) => {
-        for (let i = 0; i < 5; i++) { const a = i * 1.2566; c.beginPath(); c.arc(f[0] + Math.cos(a) * 4, f[1] + Math.sin(a) * 4, 3.3, 0, 7); c.fillStyle = f[2]; c.fill(); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke(); }
-        c.beginPath(); c.arc(f[0], f[1], 2.4, 0, 7); c.fillStyle = '#E58A2E'; c.fill();
-      });
-    } else if (hat === 'bow') {
-      c.beginPath(); c.moveTo(18, -64); c.lineTo(4, -74); c.lineTo(4, -54); c.closePath(); fs(c, '#FF7F9C', 2.4);
-      c.beginPath(); c.moveTo(18, -64); c.lineTo(32, -74); c.lineTo(32, -54); c.closePath(); fs(c, '#FF7F9C', 2.4);
-      c.beginPath(); c.arc(18, -64, 4.4, 0, 7); fs(c, '#FFB3C4', 2.2);
-    } else if (hat === 'crown') {
-      c.beginPath(); c.moveTo(11, -62); c.lineTo(9, -80); c.lineTo(18, -71); c.lineTo(25, -84); c.lineTo(32, -71); c.lineTo(41, -80); c.lineTo(39, -62); c.closePath(); fs(c, '#FFC93C', 2.4);
-      c.beginPath(); c.arc(25, -69, 2.6, 0, 7); c.fillStyle = '#E5674F'; c.fill();
-    }
-  }
-
-  /* Capybara, origin at the feet, facing right. o: {face, hat, run, air, happy, sad, sit} */
   function drawCapy(c, x, y, s, o) {
+    if (!ART) return;
     o = o || {};
-    c.save(); c.translate(x, y); c.scale(s * (o.face || 1), s);
-    c.lineJoin = 'round'; c.lineCap = 'round';
-    const run = o.run || 0, air = o.air || 0, sk = o.skin || SKINS.capy;
-    const squash = air ? 1.06 : 1 + Math.sin(run * 2) * 0.02;
-    c.scale(1 / squash, squash);
-    if (!o.sit) {
-      [-24, -11, 9, 22].forEach((lx, i) => {
-        const sw = air ? (i < 2 ? -3 : 3) : Math.sin(run + (i % 2 ? Math.PI : 0)) * 4.5;
-        rr(c, lx - 5.5 + sw, -15, 11, 15, 5); fs(c, sk.leg, 2.6);
-      });
-    }
-    c.beginPath(); c.ellipse(-2, -31, 37, 22, 0, 0, 7); fs(c, sk.body, 3);
-    c.beginPath(); c.ellipse(-8, -24, 20, 10, 0, 0, 7); c.fillStyle = sk.mark === 'cloud' ? 'rgba(255,255,255,.85)' : 'rgba(255,240,215,.35)'; c.fill();
-    if (sk.mark === 'cloud') { c.beginPath(); c.arc(-18, -30, 8, 0, 7); c.arc(-6, -34, 10, 0, 7); c.arc(6, -29, 7, 0, 7); c.fillStyle = 'rgba(255,255,255,.85)'; c.fill(); }
-    else if (sk.mark === 'petal') {
-      for (let i = 0; i < 5; i++) { const a = i * 1.2566 - 1.57; c.beginPath(); c.arc(-20 + Math.cos(a) * 5.5, -40 + Math.sin(a) * 5.5, 4, 0, 7); c.fillStyle = '#FFFFFF'; c.fill(); }
-      c.beginPath(); c.arc(-20, -40, 3, 0, 7); c.fillStyle = '#FFC93C'; c.fill();
-    } else if (sk.mark === 'sprout') {
-      c.strokeStyle = INK; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-24, -51); c.lineTo(-24, -60); c.stroke();
-      c.beginPath(); c.ellipse(-30, -63, 7, 3.6, 0.5, 0, 7); fs(c, '#5DAA4E', 2.2);
-      c.beginPath(); c.ellipse(-18, -64, 7, 3.6, -0.5, 0, 7); fs(c, '#7CCB6E', 2.2);
-    } else if (sk.mark === 'spark' || sk.mark === 'stars') {
-      c.fillStyle = sk.mark === 'spark' ? '#FFFFFF' : '#FFD95C';
-      [[-22, -40, 6], [-4, -24, 4.5], [-30, -24, 3.5]].forEach((d) => {
-        c.beginPath(); c.moveTo(d[0], d[1] - d[2]); c.quadraticCurveTo(d[0], d[1], d[0] + d[2], d[1]); c.quadraticCurveTo(d[0], d[1], d[0], d[1] + d[2]); c.quadraticCurveTo(d[0], d[1], d[0] - d[2], d[1]); c.quadraticCurveTo(d[0], d[1], d[0], d[1] - d[2]); c.fill();
-      });
-    }
-    rr(c, 6, -64, 42, 34, [15, 13, 13, 15]); fs(c, sk.head, 3);
-    if (sk.mark === 'muzzle') { c.beginPath(); c.ellipse(40, -44, 8, 9, 0, 0, 7); c.fillStyle = '#B98D66'; c.fill(); }
-    c.beginPath(); c.ellipse(13, -63, 5.5, 6.5, -0.3, 0, 7); fs(c, sk.leg, 2.4);
-    c.beginPath(); c.ellipse(24, -42, sk.mark === 'cheeks' ? 6.5 : 5.5, sk.mark === 'cheeks' ? 4.6 : 3.2, 0, 0, 7); c.fillStyle = sk.blush; c.fill();
-    c.strokeStyle = INK; c.lineWidth = 2.4;
-    if (o.happy) { c.beginPath(); c.arc(29, -50, 3.6, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
-    else if (o.sad) { c.beginPath(); c.moveTo(26, -52); c.lineTo(32, -49); c.moveTo(32, -52); c.lineTo(26, -49); c.stroke(); }
-    else { c.beginPath(); c.arc(29, -50, 2.7, 0, 7); c.fillStyle = INK; c.fill(); c.beginPath(); c.arc(30, -51, 0.9, 0, 7); c.fillStyle = '#FFF'; c.fill(); }
-    c.beginPath(); c.ellipse(44, -51, 2.2, 3, 0, 0, 7); c.fillStyle = sk.nose; c.fill();
-    c.beginPath(); c.moveTo(39, -41); c.quadraticCurveTo(43, -38, 47, -41); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
-    if (o.hat && o.hat !== 'none') drawHat(c, o.hat);
-    c.restore();
+    ART.draw(c, x, y, s, Object.assign({}, o, { costume: o.skin ? o.skin.costume : o.costume }));
   }
 
   function wrapLabel(c, text, maxW) {
@@ -560,7 +488,7 @@
       c.beginPath(); c.ellipse(gx + 60, BASE + 2, 124, 21, 0, 0, 7); fs(c, '#B9B4AE', 3);
       c.beginPath(); c.ellipse(gx + 60, BASE + 1, 108, 14, 0, 0, 7); fs(c, '#8FE0DC', 2.6);
       (V.friends || []).forEach((sk, i) => {
-        drawCapy(c, gx + (i ? 132 : -12), BASE + 9 + Math.sin(V.time * 2 + i * 2) * 1.5, 0.66, { face: i ? -1 : 1, skin: sk, hat: 'towel', happy: true, sit: true });
+        drawCapy(c, gx + (i ? 128 : -8), BASE + 11 + Math.sin(V.time * 2 + i * 2) * 1.5, 0.66, { face: i ? -1 : 1, skin: sk, hat: 'towel', happy: true, sit: true });
       });
       for (let i = 0; i < 3; i++) {
         const t = (V.time * 0.5 + i * 0.33) % 1;
@@ -585,7 +513,7 @@
       if (pl.dead > 0) return;
       const sx = pl.x - cam;
       if (pl.ground) { c.beginPath(); c.ellipse(sx, pl.y + 3, 30, 5, 0, 0, 7); c.fillStyle = 'rgba(40,25,10,.18)'; c.fill(); }
-      drawCapy(c, sx, pl.y + (L.done ? 10 : 0), 0.78, { face: pl.face, hat: V.hat, skin: V.skin, run: pl.ground && Math.abs(pl.vx) > 20 ? V.time * 16 : 0, air: !pl.ground, happy: L.done || V.cheer > 0, sad: V.ouch > 0, sit: L.done });
+      drawCapy(c, sx, pl.y + (L.done ? 12 : 0), 0.8, { face: pl.face, hat: V.hat, skin: V.skin, run: pl.ground && Math.abs(pl.vx) > 20 ? V.time * 16 : 0, air: !pl.ground, happy: L.done || V.cheer > 0, sad: V.ouch > 0, sit: L.done });
     };
     waterFront(c, th2, V);
     // floating platforms
@@ -647,7 +575,7 @@
       for (let i = V.followers.length - 1; i >= 0; i--) {
         const f = V.trail[V.trail.length - 1 - (i + 1) * FOLLOW_GAP];
         if (!f) continue;
-        drawCapy(c, f.x - cam, f.y, 0.56, { face: f.face, skin: V.followers[i], hat: 'none', happy: true, run: f.run ? V.time * 16 + i : 0, air: f.air });
+        drawCapy(c, f.x - cam, f.y, 0.6, { face: f.face, skin: V.followers[i], hat: 'none', happy: true, run: f.run ? V.time * 16 + i : 0, air: f.air });
       }
     }
     drawPlayer();

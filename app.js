@@ -22,13 +22,33 @@
   /* Runners: Capy is ready from the start; each friend joins when a course is cleared. */
   const CHARS = [
     { id: 'capy', name: 'Capy', line: 'Calm, steady and always hungry.' },
-    { id: 'mochi', name: 'Mochi', line: 'Soft, sweet and a little bit squishy.', zone: 0 },
-    { id: 'kuri', name: 'Kuri', line: 'A toasty chestnut explorer.', zone: 1 },
-    { id: 'sakura', name: 'Sakura', line: 'Collects petals wherever she goes.', zone: 2 },
-    { id: 'matcha', name: 'Matcha', line: 'Sleepy tea lover with a sprout.', zone: 3 },
-    { id: 'sora', name: 'Sora', line: 'Head always in the clouds.', zone: 4 },
-    { id: 'goldie', name: 'Goldie', line: 'Shines after climbing the summit.', zone: 5 },
-    { id: 'cosmo', name: 'Cosmo', line: 'Only appears for star collectors.', stars: 18 }
+    { id: 'mochi', name: 'Mochi', line: 'Hops about in a bunny hood.', zone: 0 },
+    { id: 'kuri', name: 'Kuri', line: 'Wears an acorn cap, rain or shine.', zone: 1 },
+    { id: 'sakura', name: 'Sakura', line: 'Dressed for the blossom festival.', zone: 2 },
+    { id: 'matcha', name: 'Matcha', line: 'Makes tea in a leafy apron.', zone: 3 },
+    { id: 'sora', name: 'Sora', line: 'A pilot with goggles and a sky-blue scarf.', zone: 4 },
+    { id: 'goldie', name: 'Goldie', line: 'Proud of that summit medal.', zone: 5 },
+    { id: 'cosmo', name: 'Cosmo', line: 'An astronaut who collected every star.', stars: 18 },
+    { id: 'tora', name: 'Tora', line: 'Roars softly in a tiger hood.', stars: 6 },
+    { id: 'kai', name: 'Kai', line: 'Never leaves without the swim ring.', stars: 9 },
+    { id: 'ember', name: 'Ember', line: 'A tiny dragon with tiny wings.', stars: 12 },
+    { id: 'luna', name: 'Luna', line: 'Ready for bed in a moon cap.', stars: 15 },
+    { id: 'bamboo', name: 'Bamboo', line: 'Naps in a panda hood.', mastered: 5 },
+    { id: 'minty', name: 'Minty', line: 'Balances a mint scoop on top.', mastered: 10 },
+    { id: 'fern', name: 'Fern', line: 'A forest ranger in a leafy hood.', mastered: 15 },
+    { id: 'bolt', name: 'Bolt', line: 'Built a robot suit from boxes.', mastered: 20 },
+    { id: 'iris', name: 'Iris', line: 'Wears a rainbow from head to toe.', mastered: 31 },
+    { id: 'momo', name: 'Momo', line: 'Wears a peach and never misses a day.', streak: 3 },
+    { id: 'yuki', name: 'Yuki', line: 'Snug in a beanie and scarf.', streak: 7 },
+    { id: 'shinobi', name: 'Shinobi', line: 'A ninja who never skips practice.', streak: 14 },
+    { id: 'moo', name: 'Moo', line: 'Cosy in a cow hood.', right: 50 },
+    { id: 'bizzy', name: 'Bizzy', line: 'Buzzes about angles in a bee suit.', right: 150 },
+    { id: 'zigzag', name: 'Zigzag', line: 'A wizard with a zigzag hat.', right: 300 },
+    { id: 'berry', name: 'Berry', line: 'Sweet under a strawberry cap.', cost: 100 },
+    { id: 'lila', name: 'Lila', line: 'A fairy with a star wand.', cost: 150 },
+    { id: 'smore', name: 'Smore', line: 'The chef who toasts the marshmallows.', cost: 200 },
+    { id: 'lovey', name: 'Lovey', line: 'Heart glasses and the best hugs.', cost: 250 },
+    { id: 'boo', name: 'Boo', line: 'A friendly ghost under a sheet.', cost: 400 }
   ];
   const CHAR = {}; CHARS.forEach((c) => { CHAR[c.id] = c; });
   const QUEST = { courses: 2, secs: 25 * 60 };
@@ -42,7 +62,7 @@
   /* ---------- progress state ---------- */
   const KEY = 'capy-geometry-obby-v1', DOC = 'progress/main';
   const num = (v, max) => { v = Math.floor(Number(v)); return Number.isFinite(v) && v > 0 ? Math.min(v, max || 1e9) : 0; };
-  const fresh = () => ({ v: 1, earned: 0, spent: 0, hats: ['yuzu', 'none'], hat: 'yuzu', char: 'capy', facts: {}, stars: {}, clears: {}, streak: { n: 0, last: '' }, day: { d: '', review: 0, courses: 0, secs: 0, bonus: 0 }, savedAt: 0 });
+  const fresh = () => ({ v: 1, earned: 0, spent: 0, hats: ['yuzu', 'none'], hat: 'yuzu', char: 'capy', pals: [], facts: {}, stars: {}, clears: {}, streak: { n: 0, last: '' }, day: { d: '', review: 0, courses: 0, secs: 0, bonus: 0 }, savedAt: 0 });
   function clean(s) {
     const f = fresh();
     if (!s || typeof s !== 'object') return f;
@@ -50,6 +70,7 @@
     if (Array.isArray(s.hats)) s.hats.forEach((h) => { if (HAT[h] && !f.hats.includes(h)) f.hats.push(h); });
     f.hat = HAT[s.hat] && f.hats.includes(s.hat) ? s.hat : 'yuzu';
     f.char = CHAR[s.char] ? s.char : 'capy';
+    if (Array.isArray(s.pals)) s.pals.forEach((p) => { if (CHAR[p] && !f.pals.includes(p)) f.pals.push(p); });
     if (s.facts && typeof s.facts === 'object') {
       D.FACTS.forEach((x) => {
         const r = s.facts[x.id];
@@ -70,6 +91,7 @@
     m.earned = Math.max(a.earned, b.earned); m.spent = Math.min(Math.max(a.spent, b.spent), m.earned);
     a.hats.concat(b.hats).forEach((h) => { if (!m.hats.includes(h)) m.hats.push(h); });
     m.hat = m.hats.includes(newer.hat) ? newer.hat : 'yuzu'; m.char = newer.char;
+    a.pals.concat(b.pals).forEach((p) => { if (!m.pals.includes(p)) m.pals.push(p); });
     D.FACTS.forEach((x) => { const p = a.facts[x.id], q = b.facts[x.id]; const r = p && q ? (p.t >= q.t ? p : q) : (p || q); if (r) m.facts[x.id] = Object.assign({}, r); });
     D.ZONES.forEach((z) => {
       const st = Math.max(a.stars[z.id] || 0, b.stars[z.id] || 0), cl = Math.max(a.clears[z.id] || 0, b.clears[z.id] || 0);
@@ -137,6 +159,8 @@
 
   let db = null, remoteOk = false, dirty = false, busy = false, pushTimer = 0;
   function save() {
+    earnPals();
+    if (palNews.length && !(cur && cur.game)) { toast('New friend: ' + palNews.join(', ') + '. Find them in Friends and hats.'); palNews = []; }
     state.savedAt = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
     dirty = true;
@@ -179,7 +203,28 @@
   const byWeak = (ids) => D.shuffle(ids).sort((a, b) => weakness(a) - weakness(b));
   const zoneFacts = (zid) => D.FACTS.filter((f) => f.zone === zid).map((f) => f.id);
   const totalStars = () => D.ZONES.reduce((n, z) => n + (state.stars[z.id] || 0), 0);
-  const charOpen = (c) => c.zone != null ? !!state.clears[D.ZONES[c.zone].id] : c.stars ? totalStars() >= c.stars : true;
+  const masteredCount = () => Object.keys(state.facts).filter((k) => state.facts[k].box >= 3).length;
+  const rightCount = () => Object.keys(state.facts).reduce((n, k) => n + state.facts[k].ok, 0);
+  /* A friend joins when their goal is met (or they are bought) and then stays for good. */
+  function charMet(c) {
+    if (c.zone != null) return !!state.clears[D.ZONES[c.zone].id];
+    if (c.stars) return totalStars() >= c.stars;
+    if (c.mastered) return masteredCount() >= c.mastered;
+    if (c.streak) return state.streak.n >= c.streak;
+    if (c.right) return rightCount() >= c.right;
+    return !c.cost;
+  }
+  const charOpen = (c) => state.pals.includes(c.id) || charMet(c);
+  function charGoal(c) {
+    if (c.zone != null) return 'Joins when you clear ' + D.ZONES[c.zone].name;
+    if (c.stars) return c.stars === 18 ? 'Joins when you earn all 18 stars' : 'Joins at ' + c.stars + ' stars (you have ' + totalStars() + ')';
+    if (c.mastered) return c.mastered === 31 ? 'Joins when all 31 rules are mastered (' + masteredCount() + ' so far)' : 'Joins at ' + c.mastered + ' rules mastered (' + masteredCount() + ' so far)';
+    if (c.streak) return 'Joins at a ' + c.streak + '-day quest streak';
+    if (c.right) return 'Joins after ' + c.right + ' first-try answers (' + rightCount() + ' so far)';
+    return '';
+  }
+  let palNews = [];
+  function earnPals() { CHARS.forEach((c) => { if (!c.cost && c.id !== 'capy' && !state.pals.includes(c.id) && charMet(c)) { state.pals.push(c.id); palNews.push(c.name); } }); }
   const runner = () => (CHAR[state.char] && charOpen(CHAR[state.char]) ? CHAR[state.char] : CHAR.capy);
   const unlocked = (i) => i === 0 || (i === 5 ? [0, 1, 2, 3, 4].every((k) => state.clears[D.ZONES[k].id]) : !!state.clears[D.ZONES[i - 1].id]);
   function planFor(zi) {
@@ -283,7 +328,7 @@
   function capy(canvas, o) {
     const c = canvas.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
-    O.drawCapy(c, canvas.width * 0.46, canvas.height * 0.93, canvas.width / 118, Object.assign({ hat: state.hat, skin: O.SKINS[runner().id] }, o || {}));
+    O.drawCapy(c, canvas.width * 0.5, canvas.height * 0.96, canvas.height / 134, Object.assign({ hat: state.hat, skin: O.SKINS[runner().id] }, o || {}));
   }
   let toastTimer = 0;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3600); }
@@ -303,7 +348,7 @@
     if (cur && cur.game && id !== 'play') { cur.game.destroy(); clearInterval(cur.poll); cur = null; }
     if (id !== 'play') musicStop();
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== id; });
-    $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true; $('#fb').hidden = true;
+    $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true; $('#fb').hidden = true; $('#timeup').hidden = true;
     screen = id; window.scrollTo(0, 0);
     if (id === 'home') renderHome(); else if (id === 'book') renderBook(); else if (id === 'closet') renderCloset(); else if (id === 'inbox') loadInbox();
   }
@@ -316,7 +361,7 @@
     $('#st-streak').innerHTML = ICON.flame + sn + ' day streak';
     const total = totalStars();
     $('#st-stars').innerHTML = ICON.star(true) + total + ' / 18';
-    renderAudio();
+    renderAudio(); renderTimer();
     renderAcct();
     capy($('#home-capy'), { happy: questDone() });
     const d = state.day, mins = Math.floor(d.secs / 60), due = Object.keys(state.facts).filter((k) => state.facts[k].due && state.facts[k].due <= today()).length;
@@ -401,14 +446,17 @@
     const team = $('#chars'); team.innerHTML = '';
     const me = runner().id;
     CHARS.forEach((ch) => {
-      const open = charOpen(ch), on = me === ch.id;
-      const card = el('article', 'sticker hat' + (on ? ' worn' : '') + (open ? '' : ' shut'));
+      const open = charOpen(ch), on = me === ch.id, short = (ch.cost || 0) - balance(), buy = !open && !!ch.cost;
+      const card = el('article', 'sticker hat' + (on ? ' worn' : '') + (open || (buy && short <= 0) ? '' : ' shut'));
       const cv = el('canvas'); cv.width = 260; cv.height = 228; card.appendChild(cv); capy(cv, { skin: O.SKINS[ch.id], hat: on ? state.hat : 'none', happy: on });
       card.appendChild(el('h3', '', ch.name));
-      card.appendChild(el('p', 'price', open ? ch.line : (ch.zone != null ? 'Joins when you clear ' + D.ZONES[ch.zone].name : 'Joins when you earn all 18 stars')));
-      const b = el('button', 'btn' + (on || !open ? ' alt' : ''), on ? 'Running now' : open ? 'Run as ' + ch.name : 'Not here yet');
-      b.type = 'button'; b.disabled = on || !open;
-      b.addEventListener('click', () => { state.char = ch.id; save(); renderCloset(); toast(ch.name + ' is ready to run.'); });
+      card.appendChild(el('p', 'price', open ? ch.line : buy ? ICON.yuzu + ch.cost + ' yuzu' : charGoal(ch)));
+      const b = el('button', 'btn' + (on || (!open && !buy) || (buy && short > 0) ? ' alt' : ''), on ? 'Running now' : open ? 'Run as ' + ch.name : buy ? (short > 0 ? 'Need ' + short + ' more' : 'Buy for ' + ch.cost) : 'Not here yet');
+      b.type = 'button'; b.disabled = on || (!open && !buy) || (buy && short > 0);
+      b.addEventListener('click', () => {
+        if (buy) { state.spent += ch.cost; state.pals.push(ch.id); }
+        state.char = ch.id; save(); renderCloset(); toast(buy ? ch.name + ' joined your friends.' : ch.name + ' is ready to run.');
+      });
       card.appendChild(b); team.appendChild(card);
     });
     const box = $('#hats'); box.innerHTML = '';
@@ -452,6 +500,7 @@
     wake();
     lastPlace = name;
     cur = { mode, zi, plan, qs: [], missed: plan.map(() => 0), solved: plan.map(() => false), earned: 0, game: null, poll: 0, shown: -1, i: 0, corner: false, double: 0, friends: [], buffs: '' };
+    cur.had = CHARS.filter(charOpen).map((c) => c.id);
     show('play');
     $('#hud-zone').textContent = name;
     $('#quit').textContent = mode === 'catch' ? 'Leave game' : 'Leave course';
@@ -622,25 +671,26 @@
     cur.game.pause(true);
     $('#done').hidden = false; $('#done-map').focus();
   }
+  function newFriendChips() { palNews = []; return CHARS.filter((c) => charOpen(c) && !cur.had.includes(c.id)).map((c) => `<span class="chip new">New friend: ${c.name}</span>`); }
   const starsFor = (misses) => (misses === 0 ? 3 : misses <= 2 ? 2 : 1);
   function finishCourse() {
     if (!cur || screen !== 'play' || cur.mode !== 'course') return;
     const z = D.ZONES[cur.zi], n = cur.plan.length, misses = cur.missed.filter((m) => m > 0).length, st = starsFor(misses);
     earn(5 + (st === 3 ? 5 : 0));
-    const first = !state.clears[z.id], had = CHARS.filter(charOpen).map((c) => c.id);
+    const first = !state.clears[z.id];
     state.stars[z.id] = Math.max(state.stars[z.id] || 0, st); state.clears[z.id] = (state.clears[z.id] || 0) + 1;
     rollDay(); state.day.courses++; save(); checkQuest();
     const nextZone = D.ZONES[cur.zi + 1];
     showDone(z.name + ' clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} doors first try</span>`]
       .concat(first && nextZone ? [`<span class="chip">${nextZone.name} is open</span>`] : [])
-      .concat(CHARS.filter((c) => charOpen(c) && !had.includes(c.id)).map((c) => `<span class="chip new">New friend: ${c.name}</span>`)));
+      .concat(newFriendChips()));
   }
   function finishCatch() {
     if (!cur || screen !== 'play' || cur.mode !== 'catch') return;
     const n = cur.plan.length, misses = cur.missed.filter((m) => m > 0).length, st = starsFor(misses);
     earn(5 + (st === 3 ? 5 : 0));
     rollDay(); state.day.review = 1; save(); checkQuest();
-    showDone('Lantern Catch clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} lanterns first try</span>`]);
+    showDone('Lantern Catch clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} lanterns first try</span>`].concat(newFriendChips()));
   }
   $('#done-map').addEventListener('click', () => show('home'));
   $('#done-again').addEventListener('click', () => {
@@ -727,7 +777,7 @@
   function face(mood, size) {
     const cv = el('canvas'); cv.width = size * 2; cv.height = Math.round(size * 1.74);
     const c = cv.getContext('2d');
-    O.drawCapy(c, cv.width * 0.46, cv.height * 0.93, cv.width / 118, Object.assign({ hat: 'yuzu', skin: O.SKINS.capy }, (MOODS.find((m) => m[0] === mood) || MOODS[1])[2]));
+    O.drawCapy(c, cv.width * 0.5, cv.height * 0.96, cv.height / 134, Object.assign({ hat: 'yuzu', skin: O.SKINS.capy }, (MOODS.find((m) => m[0] === mood) || MOODS[1])[2]));
     return cv;
   }
   function openFeedback() {
@@ -809,6 +859,47 @@
     });
   }
 
+  /* ---------- 10-minute timer: an optional countdown the player starts from the map ---------- */
+  const TIMER_SECS = 600;
+  let timer = null;
+  const answersNow = () => Object.keys(state.facts).reduce((t, k) => { t.ok += state.facts[k].ok; t.no += state.facts[k].no; return t; }, { ok: 0, no: 0 });
+  const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const dialogOpen = () => ['#miss', '#lucky', '#done', '#account', '#fb', '#timeup'].some((s) => !$(s).hidden);
+  function renderTimer() {
+    $('#btn-timer').textContent = timer ? 'Stop timer (' + clock(timer.left) + ' left)' : 'Start 10-minute timer';
+    const chip = $('#hud-timer'); chip.hidden = !timer;
+    if (timer) { chip.textContent = clock(timer.left); chip.classList.toggle('low', timer.left <= 60); }
+  }
+  function startTimer() {
+    wake();
+    const n = answersNow();
+    timer = { left: TIMER_SECS, earned0: state.earned, ok0: n.ok, no0: n.no };
+    renderTimer(); toast('10 minutes on the clock. How many can you get right?');
+  }
+  function timeUp() {
+    const n = answersNow(), t = timer;
+    timer = null; renderTimer();
+    if (cur && cur.game) cur.game.pause(true);
+    SFX.goal();
+    $('#timeup-stats').innerHTML = `<span class="chip">${ICON.yuzu}${state.earned - t.earned0} yuzu earned</span><span class="chip">${n.ok - t.ok0} right first try</span><span class="chip">${n.no - t.no0} to review</span>`;
+    capy($('#timeup-capy'), { happy: true });
+    $('#timeup').hidden = false; $('#timeup-keep').focus();
+  }
+  function closeTimeUp(again) {
+    $('#timeup').hidden = true;
+    if (cur && cur.game && !dialogOpen()) cur.game.pause(false);
+    if (again) startTimer();
+  }
+  $('#btn-timer').addEventListener('click', () => { if (timer) { timer = null; renderTimer(); toast('Timer stopped.'); } else startTimer(); });
+  $('#timeup-keep').addEventListener('click', () => closeTimeUp(false));
+  $('#timeup-again').addEventListener('click', () => closeTimeUp(true));
+  setInterval(() => {
+    if (!timer || document.visibilityState !== 'visible') return;
+    if (!$('#miss').hidden) return; // reading a rule does not use up the clock
+    if (timer.left > 0) { timer.left--; renderTimer(); }
+    if (timer.left <= 0 && !dialogOpen()) timeUp();
+  }, 1000);
+
   /* ---------- play-time clock (counts only while someone is playing) ---------- */
   let lastInput = Date.now(), told = false;
   ['pointerdown', 'keydown'].forEach((n) => window.addEventListener(n, () => { lastInput = Date.now(); }, true));
@@ -821,5 +912,5 @@
 
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (screen === 'home') renderHome(); });
   renderHome();
-  window.__capy = { get music() { return { on: mus.on, step: mus.step, gain: mus.gain, ctx: ac, audio }; }, get state() { return state; }, set state(s) { state = clean(s); }, get cur() { return cur; }, startCourse, startCatch, openScroll, show, finishCourse, finishCatch, save, renderHome };
+  window.__capy = { get timer() { return timer; }, get music() { return { on: mus.on, step: mus.step, gain: mus.gain, ctx: ac, audio }; }, get state() { return state; }, set state(s) { state = clean(s); }, get cur() { return cur; }, startCourse, startCatch, openScroll, show, finishCourse, finishCatch, save, renderHome };
 })();

@@ -9,7 +9,8 @@ A capybara obstacle-course game for practising Year 5 and 6 geometry facts: turn
 - Lantern Catch is the daily warm-up: the question sits in the top-left corner and the player jumps into the lantern showing the right answer.
 - A right answer on the first try earns a lucky basket with a surprise: bonus yuzu, yuzu rain, double yuzu, a super jump or a friend who joins the line following the runner.
 - The Fact Book shows a mastery level for all 31 rules, and missed rules come back in later rounds.
-- Yuzu buys hats, and clearing courses unlocks new capybara friends to run as.
+- 28 capybara friends to run as, each the same capybara in a different costume (bunny hood, astronaut, wizard, chef and more). They join by clearing courses, earning stars, mastering rules, keeping a daily streak or spending yuzu. Yuzu also buys hats.
+- An optional 10-minute timer on the map counts down while you play and shows what you earned when it ends.
 
 ## Controls
 
@@ -25,6 +26,7 @@ A capybara obstacle-course game for practising Year 5 and 6 geometry facts: turn
 - `index.html`: page and styles
 - `data.js`: zones, rules and question bank
 - `figs.js`: small diagrams for the rule cards
+- `art.js`: the capybara and all the costumes
 - `engine.js`: obstacle-course engine and drawing
 - `app.js`: screens, progress, rewards and accounts
 - `config.js`: address of the accounts API (empty = accounts off)
