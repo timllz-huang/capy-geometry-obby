@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chloe's Study Obby</title>
-<meta name="claude:search" content="Chloe's Study Obby is a capybara obstacle-course game for practising Year 5 and 6 geometry facts. The player jumps across lily pads, picks answer doors at checkpoints, has three hearts, and beats the Crab King boss before the finish. Lantern Catch is a quick review game. It has lucky baskets, a fact book, 28 capybara friends in costumes, hats and a 10-minute timer, in a cute hot-spring sticker style. Also a maths platformer or revision game.">
+<meta name="claude:search" content="Chloe's Study Obby is a capybara obstacle-course game for practising Year 5 and 6 maths and words: geometry, ratios, number patterns, equations, mean and median, and vocabulary. The player jumps across lily pads, picks answer doors, has three hearts, and beats the Crab King boss before the finish. It has 11 lands, Lantern Catch, lucky baskets, a fact book, 28 capybara friends in costumes, hats and a 10-minute timer. Also a platformer revision game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Mochiy+Pop+One&display=swap" rel="stylesheet">
@@ -71,7 +71,9 @@ p{margin:0}button{font:inherit;color:inherit}
 .side-actions{display:grid;gap:12px}
 .side-actions .btn{width:100%}
 .mapwrap{padding:20px 20px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.map{position:relative;height:380px}
+.map{position:relative;height:660px}
+.trail-tag{position:absolute;left:0;font-family:var(--display);font-size:13.5px;line-height:1;padding:7px 12px;background:#E9F7F3;border:2.5px solid var(--ink);border-radius:999px}
+.trail-break{display:none}
 .map>svg{position:absolute;inset:0;width:100%;height:100%}
 .trail{fill:none;stroke:#D8B48E;stroke-width:9;stroke-linecap:round;stroke-dasharray:1 20;vector-effect:non-scaling-stroke}
 .node{position:absolute;transform:translate(-50%,-50%);width:140px;padding:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;text-align:center}
@@ -88,7 +90,7 @@ p{margin:0}button{font:inherit;color:inherit}
 .node.next .isle{animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 5px 0 var(--ink),0 0 0 9px rgba(255,201,60,.55)}}
 @media (max-width:900px){.home-grid{grid-template-columns:1fr}}
-@media (max-width:640px){.map{height:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px;padding:14px 0 10px}.map>svg{display:none}.node{position:static;transform:none;width:100%}}
+@media (max-width:640px){.map{height:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px;padding:14px 0 10px}.map>svg{display:none}.node{position:static;transform:none;width:100%}.trail-tag{position:static;grid-column:1/-1;justify-self:start}.trail-tag:nth-of-type(2){display:none}.trail-break{display:block;grid-column:1/-1;height:3px;border-radius:3px;background:rgba(62,42,28,.18)}}
 </style>
 <main class="screen" id="home">
   <header class="top">

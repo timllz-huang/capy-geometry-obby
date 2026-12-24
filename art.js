@@ -4,7 +4,25 @@
    every friend is that same capybara in a different costume.
    Drawn with canvas paths. Origin is between the feet, y goes up as negative numbers. */
 (function (G) {
-  const INK = '#3E2A1C', FUR = '#C8965F', FUR_D = '#A37445', SNOUT = '#A06F43', NOSE = '#4A2F1B';
+  const INK = '#3E2A1C', FUR = '#D0A06A', FUR_D = '#AC7C4C', SNOUT = '#AD7B48', NOSE = '#4A2F1B';
+
+  /* Slims the whole drawing: every x position is pulled toward the middle, while circles stay
+     round and outlines keep their weight (a plain canvas scale would squash both). */
+  const SLIM = 0.8, slimmed = new WeakMap();
+  function slim(raw) {
+    if (slimmed.has(raw)) return slimmed.get(raw);
+    const k = SLIM, o = {
+      moveTo: (x, y) => raw.moveTo(x * k, y), lineTo: (x, y) => raw.lineTo(x * k, y),
+      bezierCurveTo: (a, b, d, e, f, g) => raw.bezierCurveTo(a * k, b, d * k, e, f * k, g),
+      quadraticCurveTo: (a, b, d, e) => raw.quadraticCurveTo(a * k, b, d * k, e),
+      arc: (x, y, ...r) => raw.arc(x * k, y, ...r), ellipse: (x, y, ...r) => raw.ellipse(x * k, y, ...r),
+      arcTo: (a, b, d, e, r) => raw.arcTo(a * k, b, d * k, e, r),
+      fillRect: (x, y, w, h) => raw.fillRect(x * k, y, w * k, h), translate: (x, y) => raw.translate(x * k, y)
+    };
+    if (raw.roundRect) o.roundRect = (x, y, w, h, r) => raw.roundRect(x * k, y, w * k, h, r);
+    const p = new Proxy(raw, { get: (t, n) => (n in o ? o[n] : typeof t[n] === 'function' ? t[n].bind(t) : t[n]), set: (t, n, v) => { t[n] = v; return true; } });
+    slimmed.set(raw, p); return p;
+  }
 
   function rr(c, x, y, w, h, r) {
     c.beginPath();
@@ -27,11 +45,11 @@
     c.beginPath(); c.moveTo(x, y + s * 0.9); c.bezierCurveTo(x - s * 1.5, y - s * 0.2, x - s * 0.6, y - s * 1.2, x, y - s * 0.35); c.bezierCurveTo(x + s * 0.6, y - s * 1.2, x + s * 1.5, y - s * 0.2, x, y + s * 0.9); c.closePath(); fs(c, fill, 2);
   }
 
-  /* Pear-shaped loaf: a boxy head on top that widens into a round bottom. */
+  /* A soft gumdrop: blunt rounded head on top, a little wider at the bottom. */
   function bodyPath(c) {
-    c.beginPath(); c.moveTo(-40, -24);
-    c.bezierCurveTo(-41, -52, -36, -80, -14, -80); c.lineTo(14, -80); c.bezierCurveTo(36, -80, 41, -52, 40, -24);
-    c.bezierCurveTo(40, -9, 28, -4, 0, -4); c.bezierCurveTo(-28, -4, -40, -9, -40, -24); c.closePath();
+    c.beginPath(); c.moveTo(-40, -26);
+    c.bezierCurveTo(-41, -56, -38, -84, -12, -84); c.lineTo(12, -84); c.bezierCurveTo(38, -84, 41, -56, 40, -26);
+    c.bezierCurveTo(40, -9, 28, -3, 0, -3); c.bezierCurveTo(-28, -3, -40, -9, -40, -26); c.closePath();
   }
   /* Paint something only inside the body outline, then redraw the outline. */
   function onBody(c, fn) { c.save(); bodyPath(c); c.clip(); fn(); c.restore(); bodyPath(c); c.lineWidth = 3; c.strokeStyle = INK; c.stroke(); }
@@ -43,7 +61,7 @@
   }
   function hood(c, color, ears) {
     if (ears) ears();
-    c.beginPath(); c.moveTo(-42, -29); c.bezierCurveTo(-45, -60, -39, -84, -15, -84); c.lineTo(15, -84); c.bezierCurveTo(39, -84, 45, -60, 42, -29); c.quadraticCurveTo(0, -22, -42, -29); c.closePath(); fs(c, color, 3);
+    c.beginPath(); c.moveTo(-42, -29); c.bezierCurveTo(-45, -60, -41, -88, -13, -88); c.lineTo(13, -88); c.bezierCurveTo(41, -88, 45, -60, 42, -29); c.quadraticCurveTo(0, -22, -42, -29); c.closePath(); fs(c, color, 3);
     rr(c, -29, -70, 64, 43, 18); fs(c, FUR, 2.6);
   }
   function capePath(c) { c.beginPath(); c.moveTo(-24, -42); c.quadraticCurveTo(-60, -22, -51, -2); c.lineTo(51, -2); c.quadraticCurveTo(60, -22, 24, -42); c.closePath(); }
@@ -79,7 +97,7 @@
     berry: { top: (c) => { dome(c, 33, -67, -114, '#EE4B5A'); [[-16, -76], [0, -81], [16, -76], [-8, -91], [9, -91], [-22, -87], [23, -87]].forEach((d) => { oval(c, d[0], d[1], 1.8, 2.6); c.fillStyle = '#FFE58A'; c.fill(); }); [-1.1, -0.35, 0.35, 1.1].forEach((a) => { oval(c, Math.sin(a) * 9, -100 + Math.abs(a) * 2, 9, 4.2, a + 1.57); fs(c, '#6DB35A', 2); }); rr(c, -2, -109, 4, 8, 2); fs(c, '#4E9A44', 2); }, hat: [0, -25], h: 110 },
     lila: { back: (c) => { [-1, 1].forEach((s) => { oval(c, s * 44, -52, 14, 19, s * 0.6); fs(c, 'rgba(213,197,246,.92)', 2.4); oval(c, s * 43, -26, 10, 13, s * -0.5); fs(c, 'rgba(213,197,246,.92)', 2.4); }); }, wear: (c) => { c.strokeStyle = INK; c.lineWidth = 2.6; c.beginPath(); c.moveTo(37, -28); c.lineTo(49, -60); c.stroke(); star(c, 50, -64, 7.5, '#FFC93C'); } },
     smore: { wear: (c) => { c.beginPath(); c.moveTo(-15, -38); c.lineTo(19, -38); c.lineTo(2, -20); c.closePath(); fs(c, '#E5503A'); }, top: (c) => { c.beginPath(); c.arc(-15, -96, 12, 2.2, 5.2); c.arc(0, -101, 13, 3.6, 5.9); c.arc(15, -96, 12, 4.2, 0.95); c.closePath(); fs(c, '#FFFFFF', 3); rr(c, -21, -92, 42, 14, 3); fs(c, '#FFFFFF', 3); }, hat: [0, -34], h: 116 },
-    lovey: { wear: (c) => { [-1, 1].forEach((s) => { c.beginPath(); c.moveTo(3, -31); c.lineTo(3 + s * 13, -38); c.lineTo(3 + s * 13, -24); c.closePath(); fs(c, '#FF7F9C'); }); dot(c, 3, -31, 3.6, '#FFB3C4'); c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); }, face: (c) => { c.strokeStyle = INK; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-17, -62); c.quadraticCurveTo(3, -69, 23, -62); c.stroke(); heart(c, -23, -60, 6, 'rgba(255,127,156,.94)'); heart(c, 29, -60, 6, 'rgba(255,127,156,.94)'); } },
+    lovey: { wear: (c) => { [-1, 1].forEach((s) => { c.beginPath(); c.moveTo(3, -31); c.lineTo(3 + s * 13, -38); c.lineTo(3 + s * 13, -24); c.closePath(); fs(c, '#FF7F9C'); }); dot(c, 3, -31, 3.6, '#FFB3C4'); c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); }, face: (c) => { c.strokeStyle = INK; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-17, -59); c.quadraticCurveTo(3, -67, 23, -59); c.stroke(); heart(c, -23, -57, 6.5, 'rgba(255,127,156,.94)'); heart(c, 29, -57, 6.5, 'rgba(255,127,156,.94)'); } },
     boo: { wear: (c) => { c.save(); c.scale(1.13, 1); c.beginPath(); c.moveTo(-40, -8); c.bezierCurveTo(-44, -70, -26, -86, 0, -86); c.bezierCurveTo(26, -86, 44, -70, 40, -8); [[30, -16], [20, -8], [10, -16], [0, -8], [-10, -16], [-20, -8], [-30, -16], [-40, -8]].forEach((p, i, a) => { const q = i ? a[i - 1] : [40, -8]; c.quadraticCurveTo((q[0] + p[0]) / 2, i % 2 ? p[1] - 4 : p[1] + 4, p[0], p[1]); }); c.closePath(); fs(c, '#FFFFFF', 3); c.restore(); rr(c, -29, -70, 64, 43, 18); fs(c, FUR, 2.6); }, noArms: true, hat: [0, -7], h: 90 }
   };
 
@@ -101,34 +119,35 @@
     c.lineJoin = 'round'; c.lineCap = 'round';
     if (t && !air) { c.translate(0, -Math.abs(Math.sin(t)) * 2.5); c.rotate(Math.sin(t) * 0.06); }
     if (air) c.scale(0.96, 1.04);
+    c = slim(c);
     if (cos.back) cos.back(c, o);
-    if (!o.sit) [-1, 1].forEach((sd) => { const lift = air ? 3 : t ? Math.max(0, Math.sin(t + (sd > 0 ? Math.PI : 0))) * 4 : 0; oval(c, sd * 17, -3 - lift, 11, 6.5); fs(c, FUR_D); });
-    [-1, 1].forEach((sd) => { oval(c, sd * 22, -80, 5.5, 4.6, sd * 0.45); fs(c, FUR_D, 2.6); });
+    if (!o.sit) [-1, 1].forEach((sd) => { const lift = air ? 3 : t ? Math.max(0, Math.sin(t + (sd > 0 ? Math.PI : 0))) * 4 : 0; oval(c, sd * 18, -3 - lift, 9.5, 6); fs(c, FUR_D); });
+    [-1, 1].forEach((sd) => { oval(c, sd * 23, -83, 5, 4.4, sd * 0.45); fs(c, FUR_D, 2.6); });
     bodyPath(c); fs(c, FUR, 3);
-    if (!cos.noArms) [-1, 1].forEach((sd) => { if (air) oval(c, sd * 38, -42, 5.5, 9.5, sd * 0.6); else oval(c, sd * 37, -25, 5.5, 9.5, sd * -0.3 + (t ? Math.sin(t + sd) * 0.25 : 0)); fs(c, FUR); });
+    if (!cos.noArms) [-1, 1].forEach((sd) => { if (air) oval(c, sd * 39, -44, 5, 9, sd * 0.6); else oval(c, sd * 38, -27, 5, 9, sd * -0.3 + (t ? Math.sin(t + sd) * 0.25 : 0)); fs(c, FUR); });
     if (cos.wear) cos.wear(c, o);
-    // face: a big, blunt, darker snout with the nostrils up top; sleepy eyes set wide beside it
-    rr(c, -15, -65, 36, 33, 13); c.fillStyle = SNOUT; c.fill();
-    oval(c, -5, -57, 2, 3, 0.4); c.fillStyle = NOSE; c.fill(); oval(c, 11, -57, 2, 3, -0.4); c.fill();
-    c.strokeStyle = NOSE; c.lineWidth = 2; c.beginPath(); c.moveTo(3, -48); c.lineTo(3, -43.5); c.moveTo(-3, -40.5); c.quadraticCurveTo(0.3, -38.8, 3, -43.5); c.quadraticCurveTo(5.7, -38.8, 9, -40.5); c.stroke();
-    oval(c, -24, -47, 4.4, 2.6); c.fillStyle = 'rgba(255,120,130,.5)'; c.fill(); oval(c, 30, -47, 4.4, 2.6); c.fill();
+    // face: a soft blunt snout with two little nostrils, big shiny eyes set wide beside it, rosy cheeks
+    rr(c, -12, -62, 30, 27, 12); c.fillStyle = SNOUT; c.fill();
+    oval(c, -3.5, -55, 1.5, 2.2, 0.3); c.fillStyle = NOSE; c.fill(); oval(c, 9.5, -55, 1.5, 2.2, -0.3); c.fill();
+    c.strokeStyle = NOSE; c.lineWidth = 2; c.beginPath(); c.moveTo(-3.5, -44); c.quadraticCurveTo(-0.2, -40.5, 3, -44.5); c.quadraticCurveTo(6.2, -40.5, 9.5, -44); c.stroke();
+    oval(c, -26, -47, 5, 3.2); c.fillStyle = 'rgba(255,115,135,.55)'; c.fill(); oval(c, 32, -47, 5, 3.2); c.fill();
     c.strokeStyle = INK; c.lineWidth = 2.4;
     [-23, 29].forEach((ex) => {
-      if (o.happy) { c.beginPath(); c.arc(ex, -57, 3.4, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
-      else if (o.sad) { const d = ex < 0 ? 1 : -1; c.beginPath(); c.moveTo(ex - 3 * d, -62); c.lineTo(ex + 3 * d, -59); c.lineTo(ex - 3 * d, -56); c.stroke(); }
-      else { c.beginPath(); c.arc(ex, -60, 3.3, 0, Math.PI); c.closePath(); c.fillStyle = INK; c.fill(); c.beginPath(); c.moveTo(ex - 4.2, -60); c.lineTo(ex + 4.2, -60); c.stroke(); }
+      if (o.happy) { c.beginPath(); c.arc(ex, -55, 3.8, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
+      else if (o.sad) { const d = ex < 0 ? 1 : -1; c.beginPath(); c.moveTo(ex - 3.6 * d, -60); c.lineTo(ex + 3.6 * d, -57); c.lineTo(ex - 3.6 * d, -54); c.stroke(); }
+      else { dot(c, ex, -56, 4.3, INK); dot(c, ex - 1.3, -57.7, 1.6, '#FFFFFF'); dot(c, ex + 1.6, -54.4, 0.8, '#FFFFFF'); }
     });
     if (cos.face) cos.face(c, o);
-    if (cos.top) cos.top(c, o);
+    if (cos.top) { c.save(); c.translate(0, -4); cos.top(c, o); c.restore(); }
     // A hat always shows: on headgear it sits on top.
-    if (o.hat && o.hat !== 'none') { const at = cos.hat || [0, 0]; c.save(); c.translate(at[0], at[1]); drawHat(c, o.hat); c.restore(); }
+    if (o.hat && o.hat !== 'none') { const at = cos.hat || [0, 0]; c.save(); c.translate(at[0], at[1] - 4); drawHat(c, o.hat); c.restore(); }
     c.restore();
   }
 
   /* How tall a costume stands (in art units), with or without a hat: used to fit previews. */
   function tall(id, hat) {
-    const cos = COSTUMES[id] || COSTUMES.capy, h = cos.h || 84;
-    return hat && hat !== 'none' ? Math.max(h, 108 - (cos.hat ? cos.hat[1] : 0)) : h;
+    const cos = COSTUMES[id] || COSTUMES.capy, h = (cos.h || 84) + 4;
+    return hat && hat !== 'none' ? Math.max(h, 112 - (cos.hat ? cos.hat[1] : 0)) : h;
   }
 
   G.CapyArt = { draw, COSTUMES, tall };

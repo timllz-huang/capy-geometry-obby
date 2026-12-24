@@ -1,5 +1,7 @@
 # Chloe's Study Obby
 
+Eleven lands on two trails. The geometry trail covers turns, triangles, polygons, symmetry and solids. The number and word trail covers ratios, number patterns, equations, mean/median/mode/range and vocabulary. 56 rules in all, each with several question variants.
+
 A capybara obstacle-course game for practising Year 5 and 6 geometry facts: turns and angle types, angles in triangles and polygons, lines of symmetry, and faces, edges and vertices of 3D solids.
 
 ## How it works

@@ -18,8 +18,15 @@
     ['stairs', 'raft', 'tiny', 'lift'],
     ['raft', 'crumble', 'lift', 'pads'],
     ['crumble', 'bounce', 'lift', 'tiny'],
-    ['raft', 'crumble', 'bounce', 'lift', 'tiny', 'stairs']
+    ['raft', 'crumble', 'bounce', 'lift', 'tiny', 'stairs'],
+    ['pads', 'stairs', 'raft'],
+    ['stairs', 'raft', 'tiny', 'lift'],
+    ['raft', 'crumble', 'lift', 'pads'],
+    ['crumble', 'bounce', 'lift', 'tiny'],
+    ['pads', 'raft', 'bounce', 'stairs', 'lift']
   ];
+  /* How hard the jumps are (0 to 5). The second trail starts gentle again. */
+  const LEVEL = [0, 1, 2, 3, 4, 5, 1, 2, 3, 4, 3];
 
   function rng(a) {
     return function () {
@@ -82,7 +89,7 @@
   function build(zone, nStations, seed, boss) {
     const r = rng(seed || 1);
     const plats = [], stations = [], fruit = [];
-    const g = Math.min(112, 74 + zone * 7);
+    const g = Math.min(112, 74 + LEVEL[zone] * 7);
     plats.push({ kind: 'ground', x: -400, y: BASE, w: 740, h: 200, dx: 0, dy: 0 });
     let x = 340, last = '';
     const set = SETS[zone];
@@ -341,7 +348,12 @@
     { sky: ['#FFB3A6', '#FFE8B5'], sun: '#FFF3C4', far: '#EA9C9E', near: '#C97895', grass: '#A0CF6C', dirt: '#C48A56', water: '#70C8C2', deep: '#449E9E' },
     { sky: ['#B6A7E6', '#F8D7E6'], sun: '#FFF8DC', far: '#9A8CCD', near: '#7468AC', grass: '#7CC6A4', dirt: '#A07F67', water: '#93BBEC', deep: '#6C92D2' },
     { sky: ['#2C2652', '#51457F'], sun: '#8E86C9', far: '#3D356E', near: '#574D8F', grass: '#9A92D4', dirt: '#685E99', water: '#417FA8', deep: '#2C5E87' },
-    { sky: ['#31416E', '#F4AFA6'], sun: '#FFE9C9', far: '#EDF2F9', near: '#BFCCE3', grass: '#F6F9FD', dirt: '#A2AEC5', water: '#5AB8C6', deep: '#3B92A5' }
+    { sky: ['#31416E', '#F4AFA6'], sun: '#FFE9C9', far: '#EDF2F9', near: '#BFCCE3', grass: '#F6F9FD', dirt: '#A2AEC5', water: '#5AB8C6', deep: '#3B92A5' },
+    { sky: ['#A8E0F5', '#E9FBE4'], sun: '#FFF4B8', far: '#9DD6B0', near: '#5FB98C', grass: '#7CCB62', dirt: '#B88752', water: '#4FC0E0', deep: '#2F9CC4' },
+    { sky: ['#FFD59A', '#FFF1D6'], sun: '#FFFFFF', far: '#F0B27A', near: '#DB8A4E', grass: '#E2B64A', dirt: '#A8693C', water: '#6CC3C1', deep: '#429C9C' },
+    { sky: ['#7FB7E8', '#DDEBFA'], sun: '#FFF6D6', far: '#C9D9EE', near: '#93A9CF', grass: '#8FD0B0', dirt: '#8D8FA6', water: '#62B4DE', deep: '#3D8EC0' },
+    { sky: ['#F7B6C8', '#FFE9C9'], sun: '#FFF3C4', far: '#B9A6D9', near: '#8C80BF', grass: '#D2AC72', dirt: '#8A6240', water: '#5AA9D6', deep: '#3A82B4' },
+    { sky: ['#B9E6C0', '#F4F9D8'], sun: '#FFF7C2', far: '#7FBF8A', near: '#4E9A63', grass: '#63B34F', dirt: '#8B6A45', water: '#58BFB0', deep: '#3A988C' }
   ];
 
   /* Characters are drawn by art.js. A "skin" is just the costume id wrapped in an object. */

@@ -38,7 +38,7 @@
     { id: 'minty', name: 'Minty', line: 'Balances a mint scoop on top.', mastered: 10 },
     { id: 'fern', name: 'Fern', line: 'A forest ranger in a leafy hood.', mastered: 15 },
     { id: 'bolt', name: 'Bolt', line: 'Built a robot suit from boxes.', mastered: 20 },
-    { id: 'iris', name: 'Iris', line: 'Wears a rainbow from head to toe.', mastered: 31 },
+    { id: 'iris', name: 'Iris', line: 'Wears a rainbow from head to toe.', mastered: 40 },
     { id: 'momo', name: 'Momo', line: 'Wears a peach and never misses a day.', streak: 3 },
     { id: 'yuki', name: 'Yuki', line: 'Snug in a beanie and scarf.', streak: 7 },
     { id: 'shinobi', name: 'Shinobi', line: 'A ninja who never skips practice.', streak: 14 },
@@ -218,8 +218,8 @@
   const charOpen = (c) => state.pals.includes(c.id) || charMet(c);
   function charGoal(c) {
     if (c.zone != null) return 'Joins when you clear ' + D.ZONES[c.zone].name;
-    if (c.stars) return c.stars === 18 ? 'Joins when you earn all 18 stars' : 'Joins at ' + c.stars + ' stars (you have ' + totalStars() + ')';
-    if (c.mastered) return c.mastered === 31 ? 'Joins when all 31 rules are mastered (' + masteredCount() + ' so far)' : 'Joins at ' + c.mastered + ' rules mastered (' + masteredCount() + ' so far)';
+    if (c.stars) return 'Joins at ' + c.stars + ' stars (you have ' + totalStars() + ')';
+    if (c.mastered) return 'Joins at ' + c.mastered + ' rules mastered (' + masteredCount() + ' so far)';
     if (c.streak) return 'Joins at a ' + c.streak + '-day quest streak';
     if (c.right) return 'Joins after ' + c.right + ' first-try answers (' + rightCount() + ' so far)';
     return '';
@@ -227,7 +227,9 @@
   let palNews = [];
   function earnPals() { CHARS.forEach((c) => { if (!c.cost && c.id !== 'capy' && !state.pals.includes(c.id) && charMet(c)) { state.pals.push(c.id); palNews.push(c.name); } }); }
   const runner = () => (CHAR[state.char] && charOpen(CHAR[state.char]) ? CHAR[state.char] : CHAR.capy);
-  const unlocked = (i) => i === 0 || (i === 5 ? [0, 1, 2, 3, 4].every((k) => state.clears[D.ZONES[k].id]) : !!state.clears[D.ZONES[i - 1].id]);
+  /* Two trails: geometry (lands 1 to 6) and numbers and words (lands 7 on). Each trail's first land is open from the start. */
+  const TRAIL2 = 6;
+  const unlocked = (i) => i === 0 || i === TRAIL2 || (i === 5 ? [0, 1, 2, 3, 4].every((k) => state.clears[D.ZONES[k].id]) : !!state.clears[D.ZONES[i - 1].id]);
   function planFor(zi) {
     const own = zoneFacts(D.ZONES[zi].id);
     if (zi === 5) return D.shuffle(own.concat(byWeak(D.FACTS.filter((f) => f.zone !== 'boss').map((f) => f.id)).slice(0, 7)));
@@ -271,7 +273,7 @@
     const a1 = [48, 55, 48, 55], a2 = [53, 53, 55, 55], a3 = [48, 55, 57, 52], a4 = [55, 50, 48, 48], b1 = [57, 52, 53, 48], b2 = [50, 57, 55, 50], b3 = [57, 52, 53, 53], b4 = [55, 50, 55, 43];
     return { mel: [].concat(A1, A2, A3, A4, A1, A2, A3, A5, B1, B2, B3, B4, A1, A2, A3, A4), bass: [].concat(a1, a2, a3, a4, a1, a2, a3, a4, b1, b2, b3, b4, a1, a2, a3, a4) };
   })();
-  const KEYSHIFT = [0, 2, -3, 5, -5, 3]; // each zone plays the tune in its own key
+  const KEYSHIFT = [0, 2, -3, 5, -5, 3, 2, -2, 4, -4, 1]; // each zone plays the tune in its own key
   const mus = { on: false, timer: 0, step: 0, next: 0, shift: 0, eighth: 0.227, gain: null, noise: null };
   function musNote(midi, t, dur, type, vol) {
     const o = ac.createOscillator(), g = ac.createGain();
@@ -362,7 +364,7 @@
     const sn = streakNow();
     $('#st-streak').innerHTML = ICON.flame + sn + ' day streak';
     const total = totalStars();
-    $('#st-stars').innerHTML = ICON.star(true) + total + ' / 18';
+    $('#st-stars').innerHTML = ICON.star(true) + total + ' / ' + D.ZONES.length * 3;
     renderAudio(); renderTimer();
     renderAcct();
     capy($('#home-capy'), { happy: questDone() });
@@ -383,18 +385,20 @@
     $('#btn-review').textContent = d.review ? 'Play Lantern Catch again' : 'Play Lantern Catch';
     renderMap();
   }
-  const NODES = [[10, 70], [26, 27], [42, 70], [58, 27], [74, 70], [90, 27]];
+  const NODES = [[10, 37], [26, 15], [42, 37], [58, 15], [74, 37], [90, 15], [12, 87], [31, 65], [50, 87], [69, 65], [88, 87]], MAP_H = 660;
   function renderMap() {
     const map = $('#map');
     let dpath = '';
     NODES.forEach((p, i) => {
-      const x = p[0] * 10, y = p[1] * 3.8 - 22;
-      if (!i) dpath = `M${x} ${y}`; else { const q = NODES[i - 1], qx = q[0] * 10, qy = q[1] * 3.8 - 22; dpath += ` C${qx + 70} ${qy} ${x - 70} ${y} ${x} ${y}`; }
+      const x = p[0] * 10, y = p[1] * MAP_H / 100 - 22;
+      if (!i || i === TRAIL2) dpath += `M${x} ${y}`; else { const q = NODES[i - 1], qx = q[0] * 10, qy = q[1] * MAP_H / 100 - 22; dpath += ` C${qx + 70} ${qy} ${x - 70} ${y} ${x} ${y}`; }
     });
-    let html = `<svg viewBox="0 0 1000 380" preserveAspectRatio="none" aria-hidden="true"><path class="trail" d="${dpath}"/></svg>`;
+    let html = `<svg viewBox="0 0 1000 ${MAP_H}" preserveAspectRatio="none" aria-hidden="true"><path class="trail" d="${dpath}"/></svg>`
+      + '<span class="trail-tag" style="top:0">Geometry trail</span><span class="trail-tag" style="top:50%">Number and word trail</span>';
     const next = D.ZONES.findIndex((z, i) => unlocked(i) && !state.stars[z.id]);
     D.ZONES.forEach((z, i) => {
       const open = unlocked(i), th = O.THEMES[i];
+      if (i === TRAIL2) html += '<span class="trail-break"></span>';
       html += `<button type="button" class="node${open ? '' : ' locked'}${i === next ? ' next' : ''}" data-zone="${i}" style="left:${NODES[i][0]}%;top:${NODES[i][1]}%" aria-label="${z.name}: ${z.sub}${open ? '' : ' (locked)'}">`
         + `<span class="isle" style="background:linear-gradient(${th.sky[0]} 45%,${th.grass} 45% 62%,${th.water} 62%)">${open ? '<b>' + (i + 1) + '</b>' : ICON.lock}</span>`
         + `<span class="nname">${z.name}</span><span class="stars">${stars(state.stars[z.id] || 0)}</span></button>`;
@@ -719,12 +723,12 @@
     if (!cur || screen !== 'play' || cur.mode !== 'course') return;
     const z = D.ZONES[cur.zi], n = cur.plan.length, misses = cur.missed.filter((m) => m > 0).length, st = starsFor(misses);
     earn(5 + (st === 3 ? 5 : 0));
-    const first = !state.clears[z.id];
+    const first = !state.clears[z.id], nextWasOpen = cur.zi + 1 < D.ZONES.length && unlocked(cur.zi + 1);
     state.stars[z.id] = Math.max(state.stars[z.id] || 0, st); state.clears[z.id] = (state.clears[z.id] || 0) + 1;
     rollDay(); state.day.courses++; save(); checkQuest();
     const nextZone = D.ZONES[cur.zi + 1];
     showDone(z.name + ' clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} answers first try</span>`, '<span class="chip">Crab King beaten</span>']
-      .concat(first && nextZone ? [`<span class="chip">${nextZone.name} is open</span>`] : [])
+      .concat(first && nextZone && !nextWasOpen && unlocked(cur.zi + 1) ? [`<span class="chip">${nextZone.name} is open</span>`] : [])
       .concat(newFriendChips()));
   }
   function finishCatch() {

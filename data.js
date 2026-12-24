@@ -43,8 +43,30 @@
     { id: 'poly', name: 'Polygon Bridge', sub: 'Shapes with four sides or more' },
     { id: 'sym', name: 'Mirror Lake', sub: 'Lines of symmetry' },
     { id: 'solid', name: 'Crystal Cave', sub: 'Faces, edges and vertices' },
-    { id: 'boss', name: 'Steam Summit', sub: 'Boss course: everything mixed' }
+    { id: 'boss', name: 'Steam Summit', sub: 'Boss course: everything mixed' },
+    { id: 'ratio', name: 'Ratio River', sub: 'Ratios, sharing and rates' },
+    { id: 'pattern', name: 'Pattern Path', sub: 'Number patterns and sequences' },
+    { id: 'equation', name: 'Equation Peak', sub: 'Finding the unknown number' },
+    { id: 'data', name: 'Data Docks', sub: 'Mean, median, mode and range' },
+    { id: 'words', name: 'Word Woods', sub: 'Word meanings and missing words' }
   ];
+
+  /* Helpers for the number and word lands. */
+  const dollars = (n) => '$' + n;
+  const grams = (n) => n + ' g';
+  const PAIRS = [[1, 2], [2, 3], [3, 4], [1, 3], [2, 5], [3, 5], [1, 4], [4, 5], [3, 7], [2, 7]];
+  const ORD = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+  // Text answers: keeps three distinct wrong answers that differ from the right one.
+  function M(q, a, ws) {
+    const seen = new Set([a]), w = [];
+    for (const x of shuffle(ws)) if (!seen.has(x) && w.length < 3) { seen.add(x); w.push(x); }
+    return { q, a, w };
+  }
+  // A short list of whole numbers with a whole-number mean m.
+  function meanList(m) {
+    const d1 = int(1, 4); let d2 = int(1, 4); if (d2 === d1) d2 = d1 % 4 + 1;
+    return shuffle([m - d1, m + d1, m - d2, m + d2]);
+  }
 
   const POLY = [[4, 'quadrilateral', 'a quadrilateral'], [5, 'pentagon', 'a pentagon'], [6, 'hexagon', 'a hexagon'],
     [7, 'heptagon', 'a heptagon'], [8, 'octagon', 'an octagon'], [10, 'decagon', 'a decagon']];
@@ -350,8 +372,191 @@
         S('Two similar triangles have matching sides in the ratio 2:3. A side of 8 cm on the small one matches a side of…', '12 cm', '9 cm', '11 cm', '24 cm'),
         S('Two similar triangles have matching sides in the ratio 3:5. A side of 9 cm on the small one matches a side of…', '15 cm', '11 cm', '14 cm', '45 cm'),
         S('A photo is enlarged so every side is 3 times as long. A 4 cm side becomes…', '12 cm', '7 cm', '9 cm', '16 cm')
+      ] },
+    /* ---------- Ratio River ---------- */
+    { id: 'r-simplify', zone: 'ratio', title: 'Simplify a ratio', rule: 'Simplify a ratio by dividing both parts by the same number until nothing else divides both.',
+      tip: 'Treat it like a fraction: find the biggest number that goes into both parts.',
+      qs: [
+        () => { const [a, b] = pick(PAIRS), g = pick([2, 3, 4, 5, 6]); return M(`Simplify the ratio ${a * g}:${b * g}.`, `${a}:${b}`, [`${b}:${a}`, `${a * 2}:${b}`, `${a}:${b + 1}`, `${a + 1}:${b + 1}`, `${a * g}:${b}`]); },
+        () => { const [a, b] = pick(PAIRS), g = pick([4, 6, 8, 10]); return M(`Capy has ${a * g} yuzu and Mochi has ${b * g}. What is the ratio of Capy's yuzu to Mochi's in its simplest form?`, `${a}:${b}`, [`${b}:${a}`, `${a * g / 2}:${b * g / 2}`, `${a}:${a + b}`, `${a + 1}:${b}`]); }
+      ] },
+    { id: 'r-share', zone: 'ratio', title: 'Share in a ratio', rule: 'To share in a ratio: add the parts, divide the total by that sum to get one part, then multiply.',
+      tip: 'Ratio 2:3 means 5 equal parts. Find one part first.',
+      qs: [
+        () => { const [a, b] = pick(PAIRS), u = pick([2, 3, 4, 5, 6, 8, 10]), t = (a + b) * u; return N(`${t} yuzu are shared between Capy and Mochi in the ratio ${a}:${b}. How many does Capy get?`, a * u, [b * u, u, a * u + u, t / 2, t - a], plain); },
+        () => { const [a, b] = pick(PAIRS), u = pick([2, 3, 4, 5, 6, 8, 10]), t = (a + b) * u; return N(`${t} stickers are shared between Kuri and Sora in the ratio ${a}:${b}. How many does Sora get?`, b * u, [a * u, u, b * u - u, t / 2, t - b], plain); }
+      ] },
+    { id: 'r-equiv', zone: 'ratio', title: 'Equivalent ratios', rule: 'Ratios stay equal when you multiply or divide both parts by the same number.',
+      tip: 'Whatever you do to one side, do to the other. Never add the same amount to both.',
+      qs: [
+        () => { const [a, b] = pick(PAIRS), k = int(3, 7); return N(`${a}:${b} = ${a * k}:? What is the missing number?`, b * k, [b + a * k - a, b * k + b, b * k - b, a * k, b + k], plain); },
+        () => { const [a, b] = pick(PAIRS), k = int(2, 6); return N(`A recipe uses ${a} cups of rice for every ${b} cups of water. With ${a * k} cups of rice, how many cups of water are needed?`, b * k, [b + a * k - a, b * k + a, a * k, b + k, b * k - 1], plain); }
+      ] },
+    { id: 'r-part', zone: 'ratio', title: 'Ratio and the whole', rule: 'A ratio a:b means a + b equal parts altogether, so the first share is a out of (a + b).',
+      tip: 'Ratio compares part to part. A fraction compares part to whole.',
+      qs: [
+        () => { const [a, b] = pick(PAIRS); return M(`Red and blue beads are in the ratio ${a}:${b}. What fraction of the beads are red?`, `${a}/${a + b}`, [`${a}/${b}`, `${b}/${a + b}`, `${b}/${a}`, `1/${a + b + 1}`, `${a}/${a + b + 1}`]); },
+        () => { const [a, b] = pick(PAIRS), u = int(2, 9); return N(`Red and blue beads are in the ratio ${a}:${b}. There are ${a * u} red beads. How many beads are there altogether?`, (a + b) * u, [b * u, a * u + b, (a + b) * u + u, a * u * 2, (a + b) * u - a], plain); }
+      ] },
+    { id: 'r-rate', zone: 'ratio', title: 'Unit rate', rule: 'Find the value of one first, then multiply to get the amount you need.',
+      tip: 'One first, then many.',
+      qs: [
+        () => { const n = pick([3, 4, 5, 6]), p = int(2, 9), m = n + int(2, 5); return N(`${n} notebooks cost $${n * p}. How much do ${m} notebooks cost?`, m * p, [n * p + m, m * p + p, m * p - p, n * p + (m - n), n * m], dollars); },
+        () => { const n = pick([2, 3, 4, 5]), p = pick([6, 8, 9, 12, 15]), m = n + int(2, 4); return N(`Capy walks ${n * p} km in ${n} hours at a steady speed. How far does Capy walk in ${m} hours?`, m * p, [n * p + m, m * p + p, m * p - p, n * p + p, n * p * 2 + 1], (v) => v + ' km'); }
+      ] },
+
+    /* ---------- Pattern Path ---------- */
+    { id: 'p-add', zone: 'pattern', title: 'Adding patterns', rule: 'In an adding pattern the gap between neighbours stays the same. Find the gap, then keep going.',
+      tip: 'Subtract two neighbours to find the gap. Check it with another pair.',
+      qs: [
+        () => { const a = int(2, 15), d = int(3, 9), n = a + 4 * d; return N(`What comes next? ${a}, ${a + d}, ${a + 2 * d}, ${a + 3 * d}, …`, n, [n + 1, n - 1, n + d, n - 2, n + 2], plain); },
+        () => { const d = int(3, 8), a = int(40, 60) + 4 * d, n = a - 4 * d; return N(`What comes next? ${a}, ${a - d}, ${a - 2 * d}, ${a - 3 * d}, …`, n, [n + 1, n - 1, n - d, n + 2, n + d + 1], plain); },
+        () => { const a = int(2, 12), d = int(4, 9); return N(`What number is missing? ${a}, ${a + d}, ?, ${a + 3 * d}, ${a + 4 * d}`, a + 2 * d, [a + 2 * d + 1, a + 2 * d - 1, a + d + 1, a + 3 * d - 1, a + 2 * d + 2], plain); }
+      ] },
+    { id: 'p-mult', zone: 'pattern', title: 'Multiplying patterns', rule: 'In a multiplying pattern each number is the one before times the same number.',
+      tip: 'If the gaps keep growing, try dividing neighbours instead of subtracting.',
+      qs: [
+        () => { const s = pick([1, 2, 3, 5]), r = pick([2, 3]), t = s * r * r * r, n = t * r; return N(`What comes next? ${s}, ${s * r}, ${s * r * r}, ${t}, …`, n, [t + (t - s * r * r), n - s, n + r, t + s * r, t * (r + 1)], plain); },
+        () => { const s = pick([2, 3, 4]), r = 2, e = s * 16; return N(`What comes next? ${e}, ${e / 2}, ${e / 4}, ${e / 8}, …`, s, [s + 1, s * 2 - 1, s + 2, e / 8 - 2 > 0 ? e / 8 - 2 : s + 3, s + 4], plain); }
+      ] },
+    { id: 'p-square', zone: 'pattern', title: 'Square numbers', rule: 'Square numbers are a number times itself: 1, 4, 9, 16, 25, 36, 49, 64, 81, 100.',
+      tip: 'The gaps between squares are the odd numbers: 3, 5, 7, 9…',
+      qs: [
+        () => { const n = int(4, 12); return N(`What is the ${ORD(n)} square number?`, n * n, [2 * n, n * n + n, n * n - n, (n + 1) * (n + 1), n * n + 1], plain); },
+        () => { const n = int(3, 8); return N(`What comes next? ${n * n}, ${(n + 1) * (n + 1)}, ${(n + 2) * (n + 2)}, …`, (n + 3) * (n + 3), [(n + 2) * (n + 2) + 2 * n + 3, (n + 3) * (n + 3) + 2, (n + 3) * (n + 3) - 1, (n + 3) * (n + 2), (n + 2) * (n + 2) + n + 3], plain); },
+        S('Which of these is a square number?', '49', '48', '50', '54')
+      ] },
+    { id: 'p-nth', zone: 'pattern', title: 'Jump to a far term', rule: 'For a far term, use the rule instead of counting: term = first number + (position − 1) × gap.',
+      tip: 'The 10th term is only 9 jumps from the first.',
+      qs: [
+        () => { const a = int(2, 9), d = int(2, 6), n = pick([10, 11, 20]); return N(`A pattern starts at ${a} and adds ${d} each time. What is the ${ORD(n)} number?`, a + (n - 1) * d, [a + n * d, n * d, a + (n - 2) * d, a + (n - 1) * d + 1, a * n + d], plain); },
+        () => { const a = int(3, 9), d = int(3, 7); return N(`${a}, ${a + d}, ${a + 2 * d}, … What is the 8th number in this pattern?`, a + 7 * d, [a + 8 * d, 8 * d, a + 6 * d, a + 7 * d + 1, 8 * a], plain); }
+      ] },
+    { id: 'p-grow', zone: 'pattern', title: 'Growing gaps', rule: 'Some patterns add a bigger amount each time: the gaps themselves make a pattern. Triangular numbers go 1, 3, 6, 10, 15, 21.',
+      tip: 'Write the gaps underneath. If the gaps go up by one each time, keep that going.',
+      qs: [
+        S('What comes next? 1, 3, 6, 10, 15, …', '21', '20', '25', '18'),
+        S('What comes next? 2, 3, 5, 8, 12, …', '17', '16', '15', '20'),
+        S('What comes next? 4, 6, 10, 16, 24, …', '34', '32', '30', '36'),
+        S('What comes next? 50, 49, 47, 44, 40, …', '35', '36', '37', '34')
+      ] },
+
+    /* ---------- Equation Peak ---------- */
+    { id: 'e-one', zone: 'equation', title: 'Undo one step', rule: 'To find the unknown, undo with the opposite: adding undoes subtracting, multiplying undoes dividing.',
+      tip: 'Ask: what was done to x? Do the opposite to the other side.',
+      qs: [
+        () => { const x = int(4, 19), a = int(5, 18); return N(`x + ${a} = ${x + a}. What is x?`, x, [x + a + a, x + 1, x - 1, x + a, x + 2], plain); },
+        () => { const x = int(12, 30), a = int(4, 11); return N(`x − ${a} = ${x - a}. What is x?`, x, [x - a - a, x - 1, x + 1, x - a, x + a], plain); },
+        () => { const x = int(3, 12), k = int(3, 9); return N(`${k} × x = ${k * x}. What is x?`, x, [k * x - k, x + 1, x - 1, k * x * k, x + k], plain); },
+        () => { const b = int(3, 9), k = int(3, 8); return N(`x ÷ ${k} = ${b}. What is x?`, k * b, [b, k + b, k * b + k, k * b - k, k * b + 1], plain); }
+      ] },
+    { id: 'e-two', zone: 'equation', title: 'Undo two steps', rule: 'With two steps, undo the adding or subtracting first, then undo the multiplying or dividing.',
+      tip: 'Unwrap it like a parcel: the last thing done is the first thing undone.',
+      qs: [
+        () => { const x = int(2, 9), k = int(2, 6), a = int(1, 9); return N(`${k}x + ${a} = ${k * x + a}. What is x?`, x, [x + 1, x - 1, x + a, k * x, x + 2], plain); },
+        () => { const x = int(3, 9), k = int(2, 6), a = int(1, 2 * k); return N(`${k}x − ${a} = ${k * x - a}. What is x?`, x, [x + 1, x - 1, k * x, x + a, x + 2], plain); }
+      ] },
+    { id: 'e-order', zone: 'equation', title: 'Order of operations', rule: 'Work in this order: brackets first, then multiply and divide, then add and subtract.',
+      tip: 'Multiplying is done before adding, even when the adding is written first.',
+      qs: [
+        () => { const a = int(2, 9), b = int(2, 6), c = int(3, 7); return N(`${a} + ${b} × ${c} = ?`, a + b * c, [(a + b) * c, a * b + c, a + b + c, a + b * c + 1], plain); },
+        () => { const a = int(2, 7), b = int(2, 6), c = int(2, 6); return N(`(${a} + ${b}) × ${c} = ?`, (a + b) * c, [a + b * c, a * c + b, a + b + c, (a + b) * c + c], plain); },
+        () => { const b = int(2, 5), c = int(2, 5), a = b * c + int(5, 15); return N(`${a} − ${b} × ${c} = ?`, a - b * c, [(a - b) * c, a - b - c, a - b * c + 1, a - b * c - 1], plain); }
+      ] },
+    { id: 'e-word', zone: 'equation', title: 'Words into an equation', rule: 'Turn the story into an equation with a letter for the unknown, then undo the steps backwards.',
+      tip: 'Work backwards from the answer: last step first.',
+      qs: [
+        () => { const x = int(4, 15), a = int(3, 9); return N(`Capy thinks of a number, doubles it and adds ${a}. The result is ${2 * x + a}. What was the number?`, x, [x + 1, x - 1, 2 * x, x + a, 2 * x + a - 2], plain); },
+        () => { const x = int(4, 12), a = int(2, 8); return N(`Mochi thinks of a number, multiplies it by 3 and subtracts ${a}. The result is ${3 * x - a}. What was the number?`, x, [x + 1, x - 1, 3 * x, x + a, x + 2], plain); },
+        () => { const x = int(6, 14), a = int(2, 5); return N(`Sora is ${a} years older than Kuri. Together their ages add up to ${2 * x + a}. How old is Kuri?`, x, [x + a, x + 1, x - 1, 2 * x, x + 2], plain); }
+      ] },
+    { id: 'e-balance', zone: 'equation', title: 'Keep the balance', rule: 'An equation is a balance: whatever you do to one side, do exactly the same to the other.',
+      tip: 'Take the same amount off both pans, then share what is left.',
+      qs: [
+        () => { const w = pick([40, 50, 60, 80, 90, 120]), a = pick([20, 30, 50, 100]); return N(`3 identical apples and a ${a} g weight balance ${3 * w + a} g. How heavy is one apple?`, w, [w + 10, w - 10, (3 * w + a - a % 3) / 3 !== w ? Math.round((3 * w + a) / 3) : w + 20, 3 * w, w + 20], grams); },
+        () => { const x = int(3, 12), a = int(2, 9); return N(`x + x + ${a} = ${2 * x + a}. What is x?`, x, [x + 1, x - 1, 2 * x, x + a, 2 * x + a], plain); },
+        () => { const x = int(2, 9), a = int(1, 8); return N(`3x + ${a} = 2x + ${a + x}. What is x?`, x, [x + 1, x - 1, x + a, a, 2 * x], plain); }
+      ] },
+
+    /* ---------- Data Docks ---------- */
+    { id: 'd-mean', zone: 'data', title: 'Mean', rule: 'Mean = the total of all the values ÷ how many values there are.',
+      tip: 'Mean is the fair share: pile everything up, then share it out equally.',
+      qs: [
+        () => { const m = int(6, 14), l = meanList(m); return N(`Find the mean of ${l.join(', ')}.`, m, [m + 1, m - 1, Math.max(...l), m + 2, Math.min(...l)], plain); },
+        () => { const m = int(5, 12), l = meanList(m); return N(`Capy caught ${l.join(', ')} yuzu on four days. What was the mean number per day?`, m, [m + 1, m - 1, 4 * m, Math.max(...l), m + 2], plain); }
+      ] },
+    { id: 'd-median', zone: 'data', title: 'Median', rule: 'Median = the middle value after you put the values in order.',
+      tip: 'Order first! Median sounds like medium: the one in the middle.',
+      qs: [
+        () => { let s, l; do { const a = int(2, 9); s = [a, a + int(1, 3), a + int(4, 6), a + int(7, 9), a + int(10, 13)]; l = shuffle(s); } while (l[2] === s[2]); return N(`Find the median of ${l.join(', ')}.`, s[2], [l[2], s[1], s[3], s[4], s[0]], plain); },
+        () => { let s, l; do { const a = int(10, 20); s = [a, a + 2, a + 5, a + 9, a + 10, a + 14, a + 17]; l = shuffle(s); } while (l[3] === s[3]); return N(`Seven friends scored ${l.join(', ')}. What is the median score?`, s[3], [l[3], s[2], s[4], s[6], s[0]], plain); }
+      ] },
+    { id: 'd-mode', zone: 'data', title: 'Mode', rule: 'Mode = the value that appears most often.',
+      tip: 'Mode sounds like most.',
+      qs: [
+        () => { const a = int(2, 9), o = shuffle([a + 1, a + 2, a + 3, a + 4, a + 5]).slice(0, 3), l = shuffle([a, a, a, o[0], o[0], o[1], o[2]]); return N(`Find the mode of ${l.join(', ')}.`, a, [o[0], o[1], o[2], a + 6], plain); },
+        () => { const a = int(3, 8), o = shuffle([a - 2, a - 1, a + 1, a + 2]).slice(0, 3), l = shuffle([a, a, a, a, o[0], o[0], o[1], o[1], o[2]]); return N(`Shoe sizes in a class: ${l.join(', ')}. Which size is the mode?`, a, [o[0], o[1], o[2], a + 3], plain); }
+      ] },
+    { id: 'd-range', zone: 'data', title: 'Range', rule: 'Range = the biggest value − the smallest value.',
+      tip: 'Range tells you how spread out the values are. It is one subtraction.',
+      qs: [
+        () => { let l; do { const a = int(3, 12); l = shuffle([a, a + int(2, 4), a + int(5, 8), a + int(9, 12), a + int(13, 18)]); } while (Math.abs(l[4] - l[0]) === Math.max(...l) - Math.min(...l)); const hi = Math.max(...l), lo = Math.min(...l); return N(`Find the range of ${l.join(', ')}.`, hi - lo, [hi, Math.abs(l[4] - l[0]), hi + lo, hi - lo + 1, hi - lo - 1], plain); },
+        () => { const lo = int(8, 15), hi = lo + int(9, 19), mid = [lo + 2, lo + 4, lo + 7]; const l = shuffle([lo, hi].concat(mid)); return N(`The temperatures this week were ${l.join('°, ')}°. What is the range?`, hi - lo, [hi, hi + lo, hi - lo + 2, hi - lo - 2, lo], deg); }
+      ] },
+    { id: 'd-missing', zone: 'data', title: 'Missing value from the mean', rule: 'If you know the mean, the total = mean × how many. Subtract the values you have to find the missing one.',
+      tip: 'Mean back to total, then take away.',
+      qs: [
+        () => { const m = int(7, 14), l = meanList(m), x = l[3], known = l.slice(0, 3); return N(`The mean of four numbers is ${m}. Three of them are ${known.join(', ')}. What is the fourth number?`, x, [m, x + 1, x - 1, x + 2, 4 * m, x + 3].filter((v) => v !== x), plain); },
+        () => { const m = int(6, 12), a = m - int(1, 3), b = m + int(1, 3), x = 3 * m - a - b; return N(`Capy scored ${a} and ${b} in two games. What score in the third game makes the mean exactly ${m}?`, x, [m + 1, x + 1, x - 1, x + 2, a + b, x + 3].filter((v) => v !== x), plain); }
+      ] },
+
+    /* ---------- Word Woods ---------- */
+    { id: 'w-prefix', zone: 'words', title: 'Prefixes', rule: 'A prefix changes the meaning: un- and dis- mean not, re- means again, pre- means before, mis- means wrongly.',
+      tip: 'Cover the prefix, read the base word, then add the prefix meaning back.',
+      qs: [
+        S('Which word means "to heat before"?', 'preheat', 'reheat', 'unheat', 'misheat'),
+        S('"Misjudge" means to judge…', 'wrongly', 'again', 'before', 'not at all'),
+        S('Which prefix makes "appear" mean the opposite?', 'dis-', 're-', 'pre-', 'mis-'),
+        S('"Rebuild" means to build…', 'again', 'badly', 'before', 'less'),
+        S('Which word means "not certain"?', 'uncertain', 'recertain', 'precertain', 'miscertain')
+      ] },
+    { id: 'w-link', zone: 'words', title: 'Linking words', rule: 'Linking words show how ideas connect: however = contrast, therefore = result, because = reason, although = even though.',
+      tip: 'Ask what the second idea does: does it clash, follow on, or explain?',
+      qs: [
+        S('It was raining; ___, the match went ahead.', 'however', 'therefore', 'because', 'for example'),
+        S('The bridge was closed; ___, we took the long way round.', 'therefore', 'however', 'although', 'unless'),
+        S('___ she was tired, Mia finished the race.', 'Although', 'Because', 'Therefore', 'So'),
+        S('We stayed inside ___ the storm was too strong.', 'because', 'although', 'however', 'therefore')
+      ] },
+    { id: 'w-same', zone: 'words', title: 'Synonyms', rule: 'A synonym is a word that means nearly the same. A good one can swap into the sentence without changing its meaning.',
+      tip: 'Try each choice in the sentence. The one that keeps the meaning wins.',
+      qs: [
+        S('Which word is closest in meaning to "reluctant"?', 'unwilling', 'eager', 'careless', 'puzzled'),
+        S('Which word is closest in meaning to "abundant"?', 'plentiful', 'scarce', 'ancient', 'fragile'),
+        S('Which word is closest in meaning to "cautious"?', 'careful', 'reckless', 'curious', 'cheerful'),
+        S('Which word is closest in meaning to "vast"?', 'enormous', 'narrow', 'crowded', 'shallow'),
+        S('Which word is closest in meaning to "brief"?', 'short', 'bright', 'serious', 'late')
+      ] },
+    { id: 'w-opposite', zone: 'words', title: 'Antonyms', rule: 'An antonym is a word that means the opposite.',
+      tip: 'Watch the question word: closest means synonym, opposite means antonym.',
+      qs: [
+        S('Which word is the opposite of "ancient"?', 'modern', 'antique', 'elderly', 'fragile'),
+        S('Which word is the opposite of "scarce"?', 'plentiful', 'rare', 'tiny', 'costly'),
+        S('Which word is the opposite of "generous"?', 'selfish', 'kind', 'wealthy', 'gentle'),
+        S('Which word is the opposite of "expand"?', 'shrink', 'stretch', 'explode', 'explain'),
+        S('Which word is the opposite of "permanent"?', 'temporary', 'lasting', 'stubborn', 'constant')
+      ] },
+    { id: 'w-clue', zone: 'words', title: 'Missing word clues', rule: 'For a missing word, read the whole sentence first. The clue words around the gap tell you the meaning and the mood.',
+      tip: 'Guess your own word for the gap before you look at the choices.',
+      qs: [
+        S('The path was so ___ that we had to walk in single file.', 'narrow', 'vast', 'gentle', 'distant'),
+        S('After three weeks without rain, the soil was completely ___.', 'parched', 'drenched', 'fertile', 'shallow'),
+        S('The crowd fell ___ as the magician raised his hand.', 'silent', 'rowdy', 'careless', 'distant'),
+        S('Her ___ explanation left everyone more confused than before.', 'muddled', 'clear', 'precise', 'helpful'),
+        S('The kitten was ___ at first, hiding under the chair whenever someone moved.', 'timid', 'bold', 'playful', 'greedy')
       ] }
   ];
+
 
   const FACT = {};
   FACTS.forEach((f) => { FACT[f.id] = f; });

@@ -60,5 +60,20 @@
     'boss-scale': () => poly([[8, 70], [38, 70], [16, 46]]) + poly([[50, 70], [110, 70], [66, 22]]) + text(34, 36, '× 2')
   };
 
+  /* Number and word lands: a small card with the key idea written large. */
+  const card = (big, small, size) => `<rect x="5" y="8" width="110" height="68" rx="13" class="shape2"/><text x="60" y="${small ? 43 : 50}" style="font-size:${size || 21}px">${big}</text>` + (small ? `<text x="60" y="63" style="font-size:10.5px">${small}</text>` : '');
+  Object.assign(F, {
+    'r-simplify': () => card('6:9 = 2:3', 'divide both by 3', 17), 'r-share': () => card('2 : 3', '5 equal parts'), 'r-equiv': () => card('1:2 = 4:8', 'times both by 4', 17),
+    'r-part': () => card('2:3 → 2/5', 'part out of whole', 17), 'r-rate': () => card('1 → many', 'find one first', 18),
+    'p-add': () => card('3, 7, 11, 15', 'gap of 4 each time', 16), 'p-mult': () => card('2, 6, 18, 54', 'times 3 each time', 16), 'p-square': () => card('1, 4, 9, 16', 'n × n', 17),
+    'p-nth': () => card('10th term', '9 jumps from the start', 17), 'p-grow': () => card('1, 3, 6, 10', 'gaps: 2, 3, 4…', 17),
+    'e-one': () => card('x + 5 = 12', 'undo: 12 − 5', 17), 'e-two': () => card('3x + 2 = 14', 'undo + first, then ×', 16), 'e-order': () => card('2 + 3 × 4', '× before +', 18),
+    'e-word': () => card('? → 2x + 3', 'work backwards', 17), 'e-balance': () => card('= both sides', 'do the same to each', 17),
+    'd-mean': () => card('total ÷ count', 'the fair share', 16), 'd-median': () => card('2, 5, 7, 8, 9', 'the middle one: 7', 16), 'd-mode': () => card('4, 6, 6, 6, 9', 'most often: 6', 16),
+    'd-range': () => card('big − small', 'how spread out', 17), 'd-missing': () => card('mean × count', 'then take away', 16),
+    'w-prefix': () => card('re + build', 'build again', 18), 'w-link': () => card('however', 'shows a contrast', 19), 'w-same': () => card('vast = huge', 'nearly the same', 17),
+    'w-opposite': () => card('vast ≠ tiny', 'the opposite', 17), 'w-clue': () => card('The ___ cat', 'read the clues', 17)
+  });
+
   G.CapyFig = (id) => `<svg viewBox="0 0 120 84" class="fig" aria-hidden="true" focusable="false">${F[id] ? F[id]() : ''}</svg>`;
 })(typeof window !== 'undefined' ? window : globalThis);
