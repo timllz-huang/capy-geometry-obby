@@ -504,7 +504,7 @@
     }
     const box = $('#baskets'); box.innerHTML = '';
     $('#lucky-note').textContent = 'Each basket hides a different surprise.';
-    let chosen = false;
+    let chosen = false, queued = -1;
     const close = () => {
       $('#lucky').hidden = true; window.removeEventListener('keydown', onKey, true);
       if (cur && cur.game) { cur.game.pause(false); if (then) then(); }
@@ -516,14 +516,24 @@
       $('#lucky-note').textContent = picks[k].note || 'Added to your yuzu.';
       setTimeout(close, 1500);
     };
-    const onKey = (e) => { if (e.key === '1' || e.key === '2' || e.key === '3') { e.preventDefault(); choose(Number(e.key) - 1); } };
+    // Number keys pick a basket: top-row digits or the number pad (with or without Num Lock).
+    // A press that arrives while the baskets are still appearing is kept and used as soon as they are ready.
+    const onKey = (e) => {
+      const m = /^(?:Digit|Numpad)([123])$/.exec(e.code || '');
+      const d = m ? Number(m[1]) : (e.key === '1' || e.key === '2' || e.key === '3') ? Number(e.key) : 0;
+      if (!d) return;
+      e.preventDefault(); e.stopPropagation();
+      if (chosen) return;
+      if (box.children[d - 1].disabled) queued = d - 1; else choose(d - 1);
+    };
     picks.forEach((p, k) => {
-      const b = el('button', 'basket', BASKET + '<span>Basket ' + (k + 1) + '</span>' + (touch ? '' : '<kbd>Press ' + (k + 1) + '</kbd>'));
+      const b = el('button', 'basket', BASKET + '<span>Basket ' + (k + 1) + '</span>' + (touch ? '' : '<kbd>Click, or press ' + (k + 1) + '</kbd>'));
       b.type = 'button'; b.disabled = true; b.addEventListener('click', () => choose(k)); box.appendChild(b);
     });
     window.addEventListener('keydown', onKey, true);
     $('#lucky').hidden = false;
-    setTimeout(() => { if (chosen) return; Array.from(box.children).forEach((b) => { b.disabled = false; }); box.children[1].focus(); }, 450);
+    $('#lucky .dialog').focus();
+    setTimeout(() => { if (chosen) return; Array.from(box.children).forEach((b) => { b.disabled = false; }); if (queued >= 0) choose(queued); }, 300);
   }
 
   function showDone(title, st, chips, n) {
