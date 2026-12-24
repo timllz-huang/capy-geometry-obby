@@ -1,4 +1,4 @@
-# Capy's Geometry Obby
+# Chloe's Study Obby
 
 A capybara obstacle-course game for practising Year 5 and 6 geometry facts: turns and angle types, angles in triangles and polygons, lines of symmetry, and faces, edges and vertices of 3D solids.
 
@@ -10,6 +10,8 @@ A capybara obstacle-course game for practising Year 5 and 6 geometry facts: turn
 - A right answer on the first try earns a lucky basket with a surprise: bonus yuzu, yuzu rain, double yuzu, a super jump or a friend who joins the line following the runner.
 - The Fact Book shows a mastery level for all 31 rules, and missed rules come back in later rounds.
 - 28 capybara friends to run as, each the same capybara in a different costume (bunny hood, astronaut, wizard, chef and more). They join by clearing courses, earning stars, mastering rules, keeping a daily streak or spending yuzu. Yuzu also buys hats.
+- Every game has three hearts: a wrong answer or a fall in the water costs one, and none left ends the game. A lucky basket can give a heart back.
+- Every course ends with a boss fight: three right answers send the Crab King packing before the finish line. The boss re-asks whatever was missed on the way.
 - An optional 10-minute timer on the map counts down while you play and shows what you earned when it ends.
 
 ## Controls

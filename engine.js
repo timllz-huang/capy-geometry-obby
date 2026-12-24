@@ -78,20 +78,22 @@
     return x + gg;
   }
 
-  function build(zone, nStations, seed) {
+  /* boss: hits needed to beat the boss that guards one extra, final checkpoint (0 or missing = no boss). */
+  function build(zone, nStations, seed, boss) {
     const r = rng(seed || 1);
     const plats = [], stations = [], fruit = [];
     const g = Math.min(112, 74 + zone * 7);
     plats.push({ kind: 'ground', x: -400, y: BASE, w: 740, h: 200, dx: 0, dy: 0 });
     let x = 340, last = '';
     const set = SETS[zone];
-    for (let i = 0; i < nStations; i++) {
+    const total = nStations + (boss ? 1 : 0);
+    for (let i = 0; i < total; i++) {
       let t = (zone === 0 && i === 0) ? 'pads' : set[Math.floor(r() * set.length)];
       if (t === last && set.length > 1) t = set[(set.indexOf(t) + 1) % set.length];
       last = t;
       x = segment(t, x, g, plats, fruit);
       plats.push({ kind: 'ground', x, y: BASE, w: ST.W, h: 200, dx: 0, dy: 0, station: i });
-      stations.push({ i, x, gi: plats.length - 1, reached: false, solved: false, locked: true, tries: 0, correct: -1, picked: -1, labels: null, open: 0, shake: 0 });
+      stations.push({ i, x, gi: plats.length - 1, reached: false, solved: false, locked: true, tries: 0, correct: -1, picked: -1, labels: null, open: 0, shake: 0, boss: !!boss && i === nStations, hp: boss || 0, hpMax: boss || 0, hit: 0, zap: 0, away: 0 });
       x += ST.W;
     }
     x = segment(set[0], x, g, plats, fruit);
@@ -152,6 +154,9 @@
     for (const s of L.stations) {
       if (s.solved && s.open < 1) s.open = Math.min(1, s.open + dt * 2.5);
       if (s.shake > 0) s.shake = Math.max(0, s.shake - dt);
+      if (s.hit > 0) s.hit = Math.max(0, s.hit - dt);
+      if (s.zap > 0) s.zap = Math.max(0, s.zap - dt);
+      if (s.boss && s.solved && s.away < 1) s.away = Math.min(1, s.away + dt * 0.9);
     }
     if (L.done) { p.x += (L.goal.x + 56 - p.x) * Math.min(1, dt * 5); return; }
     if (p.dead > 0) {
@@ -243,11 +248,16 @@
           for (let k = 0; k < 4; k++) if (Math.abs(p.x - (s.x + ST.DOOR0 + k * ST.GAP)) < 40) L.near = k;
           if (inp.pickEdge && L.near >= 0) {
             s.picked = L.near;
-            if (L.near === s.correct) {
+            if (L.near === s.correct && s.boss && s.hp > 1) {
+              // a hit on the boss: it stays, and the doors wait for the next question
+              s.hp--; s.hit = 0.6; s.locked = true; s.tries = 0;
+              if (ev) ev.push({ t: 'bosshit', i: s.i, door: L.near, hp: s.hp });
+            } else if (L.near === s.correct) {
               s.solved = true;
+              if (s.boss) { s.hp = 0; s.hit = 0.6; }
               if (ev) ev.push({ t: 'correct', i: s.i, door: L.near, first: s.tries === 0 });
             } else {
-              s.tries++; s.locked = true; s.shake = 0.5;
+              s.tries++; s.locked = true; s.shake = 0.5; if (s.boss) s.zap = 0.7;
               p.x = L.cp.x; p.vx = 0; p.face = 1;
               if (ev) ev.push({ t: 'wrong', i: s.i, door: s.picked });
             }
@@ -416,6 +426,51 @@
     c.stroke();
   }
 
+  /* The boss: a crab king who blocks the way where a bamboo gate would be. */
+  function drawBoss(c, x, s, V) {
+    if (s.away >= 1) return;
+    const a = s.away, t = V.time, hurt = s.hit > 0, snap = s.zap > 0;
+    c.save();
+    c.translate(x + a * 260 + (hurt ? Math.sin(s.hit * 60) * 5 : 0), BASE - (a > 0 ? Math.abs(Math.sin(a * 14)) * 16 : Math.abs(Math.sin(t * 2.2)) * 3));
+    c.globalAlpha = 1 - Math.max(0, a - 0.6) / 0.4;
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    const red = hurt ? '#FFC9BD' : '#E5674F', dark = hurt ? '#F7A898' : '#C94A36';
+    // legs
+    c.strokeStyle = INK; c.lineWidth = 5;
+    [-1, 1].forEach((sd) => { for (let i = 0; i < 3; i++) { const lx = sd * (16 + i * 10), w = Math.sin(t * 7 + i + sd) * (a > 0 ? 5 : 1.5); c.beginPath(); c.moveTo(lx, -16); c.quadraticCurveTo(lx + sd * 8, -10, lx + sd * 9 + w, 0); c.stroke(); } });
+    // claws (raised higher when it snaps at a wrong answer)
+    [-1, 1].forEach((sd) => {
+      const up = snap ? -26 : Math.sin(t * 3 + sd) * 3, open = snap ? 0.55 + Math.sin(s.zap * 40) * 0.25 : 0.28;
+      c.strokeStyle = INK; c.lineWidth = 6; c.beginPath(); c.moveTo(sd * 34, -40); c.quadraticCurveTo(sd * 52, -52, sd * 50, -70 + up); c.stroke();
+      c.save(); c.translate(sd * 50, -76 + up); c.scale(sd, 1);
+      c.save(); c.rotate(-open); c.beginPath(); c.ellipse(4, -9, 15, 9, -0.3, 0, 7); fs(c, red, 3); c.restore();
+      c.save(); c.rotate(open); c.beginPath(); c.ellipse(5, 4, 12, 6, 0.3, 0, 7); fs(c, dark, 3); c.restore();
+      c.restore();
+    });
+    // shell
+    c.beginPath(); c.ellipse(0, -40, 42, 30, 0, 0, 7); fs(c, red, 3.4);
+    c.beginPath(); c.ellipse(0, -30, 26, 12, 0, 0, Math.PI); c.fillStyle = 'rgba(255,255,255,.22)'; c.fill();
+    // eye stalks and eyes
+    [-1, 1].forEach((sd) => {
+      c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.moveTo(sd * 13, -66); c.lineTo(sd * 15, -80); c.stroke();
+      c.beginPath(); c.arc(sd * 15, -84, 8, 0, 7); fs(c, '#FFFFFF', 3);
+      if (a > 0 || s.hp === 0) { c.strokeStyle = INK; c.lineWidth = 2.2; c.beginPath(); c.moveTo(sd * 15 - 4, -88); c.lineTo(sd * 15 + 4, -80); c.moveTo(sd * 15 + 4, -88); c.lineTo(sd * 15 - 4, -80); c.stroke(); }
+      else { c.beginPath(); c.arc(sd * 15 - 2, -83, 3.2, 0, 7); c.fillStyle = INK; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(sd * 22, -95); c.lineTo(sd * 8, -90); c.stroke(); }
+    });
+    // mouth and crown
+    c.strokeStyle = INK; c.lineWidth = 2.6; c.beginPath();
+    if (hurt || a > 0) c.arc(0, -40, 6, 0, 7); else { c.moveTo(-9, -40); c.quadraticCurveTo(0, -47, 9, -40); }
+    c.stroke();
+    c.beginPath(); c.moveTo(-11, -68); c.lineTo(-13, -82); c.lineTo(-5, -75); c.lineTo(0, -85); c.lineTo(5, -75); c.lineTo(13, -82); c.lineTo(11, -68); c.closePath(); fs(c, '#FFC93C', 2.6);
+    c.restore();
+    // hit points
+    if (!s.solved && s.reached) {
+      const w = s.hpMax * 22 + 10;
+      rr(c, x - w / 2, BASE - 136, w, 24, 12); fs(c, '#FFFDF6', 2.6);
+      for (let i = 0; i < s.hpMax; i++) { c.beginPath(); c.arc(x - w / 2 + 16 + i * 22, BASE - 124, 7, 0, 7); fs(c, i < s.hp ? '#E5674F' : '#E9E4DA', 2.2); }
+    }
+  }
+
   function drawStation(c, L, s, V, th) {
     const ox = s.x - V.cam;
     // checkpoint flag
@@ -452,6 +507,7 @@
       }
       c.globalAlpha = 1;
     }
+    if (s.boss) { drawBoss(c, ox + ST.GATE + 44, s, V); return; }
     // bamboo gate
     const gx = ox + ST.GATE, lift = s.open * 150;
     c.globalAlpha = 1 - s.open;
@@ -597,7 +653,7 @@
   function create(canvas, opts) {
     const c = canvas.getContext('2d');
     const arena = opts.mode === 'arena';
-    let L = arena ? null : build(opts.zone, opts.stations, opts.seed);
+    let L = arena ? null : build(opts.zone, opts.stations, opts.seed, opts.boss);
     const V = { W: 960, cam: -60, hat: opts.hat || 'yuzu', skin: opts.skin || SKINS.capy, friends: opts.friends || [], lanterns: [], rain: [], trail: [], followers: [], parts: [], floats: [], time: 0, touch: !!opts.touch, cheer: 0, ouch: 0 };
     const inp = { left: false, right: false, jump: false, jumpEdge: false, pickEdge: false };
     let raf = 0, last = 0, acc = 0, paused = false, alive = true, k = 1, ox = 0, oy = 0, auto = null;
@@ -624,6 +680,7 @@
         if (e.t === 'splash') { burst(e.x, e.y, 16, ['#FFFFFF', '#BFEFF0', '#8FE0DC'], 380); V.ouch = 0.8; }
         else if (e.t === 'fruit') { burst(e.x, e.y, 8, ['#FFC93C', '#FFE58A'], 200); V.floats.push({ x: e.x, y: e.y - 10, text: '+1', color: '#C98A00', life: 0.9 }); }
         else if (e.t === 'correct') { const s = L.stations[e.i]; burst(s.x + ST.DOOR0 + e.door * ST.GAP, BASE - 120, 26, ['#FFC93C', '#FF9EB0', '#8FE0DC', '#86CF6E'], 460); V.cheer = 1.2; }
+        else if (e.t === 'bosshit') { const s = L.stations[e.i]; burst(s.x + ST.GATE + 44, BASE - 50, 22, ['#FFC93C', '#FFFFFF', '#E5674F'], 420); V.cheer = 0.9; }
         else if (e.t === 'catch') burst(e.x, e.y, 14, ['#FFF6D8', '#FFC93C', '#E5674F'], 300);
         else if (e.t === 'wrong') { V.ouch = 1; burst(L.p.x, BASE - 30, 10, ['#FFFFFF', '#E9E4DA'], 160); }
         else if (e.t === 'boing') burst(e.x, e.y - 30, 8, ['#F0705F', '#FFFFFF'], 200);

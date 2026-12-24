@@ -9,6 +9,7 @@
     yuzu: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="8" fill="#FFC93C" stroke="#3E2A1C" stroke-width="2.4"/><ellipse cx="16.5" cy="5.5" rx="4.2" ry="2.3" transform="rotate(-30 16.5 5.5)" fill="#6DB35A" stroke="#3E2A1C" stroke-width="2"/></svg>',
     flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.2 4 6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0C5.500 9.900 8.800 7.300 12 2.500z" fill="#E5674F" stroke="#3E2A1C" stroke-width="2.4" stroke-linejoin="round"/></svg>',
     lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#3E2A1C" stroke-width="2.6"/><rect x="5" y="11" width="14" height="10" rx="3" fill="#FFFDF6" stroke="#3E2A1C" stroke-width="2.4"/></svg>',
+    heart: (on) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C4.5 15 2.5 11.5 2.5 8.300A4.800 4.800 0 0 1 12 6.500a4.800 4.800 0 0 1 9.500 1.800c0 3.200-2 6.700-9.500 12.200z" fill="${on ? '#E5674F' : '#E9E4DA'}" stroke="#3E2A1C" stroke-width="2.4" stroke-linejoin="round"/></svg>`,
     star: (on) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.9-4.6 4.500 1.100 6.400L12 17.400l-5.700 3.100 1.100-6.400-4.600-4.500 6.400-.9z" fill="${on ? '#FFC93C' : '#FFFFFF'}" stroke="#3E2A1C" stroke-width="2.2" stroke-linejoin="round"/></svg>`
   };
   const stars = (n) => [0, 1, 2].map((i) => ICON.star(i < n)).join('');
@@ -328,7 +329,8 @@
   function capy(canvas, o) {
     const c = canvas.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
-    O.drawCapy(c, canvas.width * 0.5, canvas.height * 0.96, canvas.height / 134, Object.assign({ hat: state.hat, skin: O.SKINS[runner().id] }, o || {}));
+    const d = Object.assign({ hat: state.hat, skin: O.SKINS[runner().id] }, o || {});
+    O.drawCapy(c, canvas.width * 0.5, canvas.height * 0.96, canvas.height / Math.max(126, CapyArt.tall(d.skin.costume, d.hat) + 12), d);
   }
   let toastTimer = 0;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3600); }
@@ -348,7 +350,7 @@
     if (cur && cur.game && id !== 'play') { cur.game.destroy(); clearInterval(cur.poll); cur = null; }
     if (id !== 'play') musicStop();
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== id; });
-    $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true; $('#fb').hidden = true; $('#timeup').hidden = true;
+    $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true; $('#fb').hidden = true; $('#timeup').hidden = true; $('#lost').hidden = true;
     screen = id; window.scrollTo(0, 0);
     if (id === 'home') renderHome(); else if (id === 'book') renderBook(); else if (id === 'closet') renderCloset(); else if (id === 'inbox') loadInbox();
   }
@@ -496,34 +498,38 @@
   try { touch = window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
   window.addEventListener('touchstart', () => { if (!touch) { touch = true; if (cur && cur.game) { cur.game.setTouch(true); $('#pad').hidden = false; $('#keys').hidden = true; } } }, { passive: true });
 
-  function beginPlay(mode, zi, plan, name) {
+  const HEARTS = 3, BOSS_HP = 3;
+  function beginPlay(mode, zi, plan, name, n) {
     wake();
     lastPlace = name;
-    cur = { mode, zi, plan, qs: [], missed: plan.map(() => 0), solved: plan.map(() => false), earned: 0, game: null, poll: 0, shown: -1, i: 0, corner: false, double: 0, friends: [], buffs: '' };
+    cur = { mode, zi, plan, N: n == null ? plan.length : n, stage: 0, lives: HEARTS, lost: false, qs: [], missed: plan.map(() => 0), solved: plan.map(() => false), earned: 0, game: null, poll: 0, shown: -1, i: 0, corner: false, double: 0, friends: [], buffs: '' };
     cur.had = CHARS.filter(charOpen).map((c) => c.id);
     show('play');
     $('#hud-zone').textContent = name;
     $('#quit').textContent = mode === 'catch' ? 'Leave game' : 'Leave course';
     $('#qbanner').hidden = true; $('#qcorner').hidden = true; $('#buffs').innerHTML = '';
     $('#pad').hidden = !touch; $('#pad-pick').hidden = true; $('#keys').hidden = touch;
-    $('#keys').textContent = mode === 'catch' ? 'Move with the arrow keys or A and D. Jump with Space into the lantern with the right answer.' : 'Move with the arrow keys or A and D. Jump with Space. Fall in the water and you restart at the last flag.';
+    $('#keys').textContent = mode === 'catch' ? 'Arrow keys or A and D to move, Space to jump into the right lantern. A wrong lantern costs a heart.' : 'Arrow keys or A and D to move, Space to jump. A wrong door or a splash costs a heart.';
     const me = runner().id, base = { zone: zi, hat: state.hat, skin: O.SKINS[me], touch, onEvent: onGame };
     cur.game = O.create($('#cv'), mode === 'catch' ? Object.assign(base, { mode: 'arena' })
-      : Object.assign(base, { stations: plan.length, seed: Math.floor(Math.random() * 1e9) + 1, friends: D.shuffle(CHARS.filter((c) => c.id !== me && charOpen(c))).slice(0, 2).map((c) => O.SKINS[c.id]) }));
+      : Object.assign(base, { stations: cur.N, boss: plan.length - cur.N, seed: Math.floor(Math.random() * 1e9) + 1, friends: D.shuffle(CHARS.filter((c) => c.id !== me && charOpen(c))).slice(0, 2).map((c) => O.SKINS[c.id]) }));
     updateHud(); renderAudio(); musicStart(cur);
     cur.poll = setInterval(pollGame, 100);
   }
-  function startCourse(zi) { beginPlay('course', zi, planFor(zi), D.ZONES[zi].name); }
+  /* A course is its checkpoints plus a boss fight: three more questions, re-asking what was missed on the way. */
+  function startCourse(zi) { const plan = planFor(zi); beginPlay('course', zi, plan.concat(D.shuffle(plan.slice()).slice(0, BOSS_HP)), D.ZONES[zi].name, plan.length); }
   function startCatch() { beginPlay('catch', [3, 2, 0, 1, 5][new Date().getDay() % 5], reviewPlan().slice(0, 8), 'Lantern Catch'); nextCatch(); }
 
   function setQuestion(i) {
-    const q = D.ask(cur.plan[i]); cur.qs[i] = q;
-    cur.game.setQuestion(i, q.options, q.correct);
+    const q = D.ask(cur.plan[i]), si = Math.min(i, cur.N), boss = i >= cur.N; cur.qs[i] = q;
+    cur.game.setQuestion(si, q.options, q.correct);
     $('#qtext').textContent = q.q;
     $('#qopts').innerHTML = q.options.map((o, k) => `<li><b>${'ABCD'[k]}</b><span></span></li>`).join('');
     document.querySelectorAll('#qopts span').forEach((s, k) => { s.textContent = q.options[k]; });
-    $('#qhint').textContent = touch ? 'Walk Capy to a door, then tap Pick to go through.' : 'Walk Capy to a door, then press E to go through.';
-    cur.shown = i;
+    const left = cur.plan.length - i;
+    $('#qhint').textContent = boss ? 'Boss fight! ' + left + (left === 1 ? ' more right answer sends' : ' more right answers send') + ' the Crab King packing.' : touch ? 'Walk Capy to a door, then tap Pick to go through.' : 'Walk Capy to a door, then press E to go through.';
+    $('#qbanner').classList.toggle('boss', boss);
+    cur.shown = si;
   }
   function nextCatch() {
     if (!cur || !cur.game) return;
@@ -540,11 +546,13 @@
   function updateHud() {
     if (!cur) return;
     $('#hud-yuzu').innerHTML = ICON.yuzu + balance();
-    $('#hud-dots').innerHTML = cur.plan.map((id, i) => `<i class="${cur.solved[i] ? (cur.missed[i] ? 'miss' : 'ok') : ''}"></i>`).join('');
+    $('#hud-dots').innerHTML = cur.plan.map((id, i) => `<i class="${(i >= cur.N ? 'boss ' : '') + (cur.solved[i] ? (cur.missed[i] ? 'miss' : 'ok') : '')}"></i>`).join('');
+    $('#hud-lives').innerHTML = [0, 1, 2].map((i) => ICON.heart(i < cur.lives)).join('');
+    $('#hud-lives').setAttribute('aria-label', cur.lives + ' of ' + HEARTS + ' hearts left');
   }
   function pollGame() {
     if (!cur || !cur.game || !cur.game.L) return;
-    const L = cur.game.L, quiet = $('#miss').hidden && $('#done').hidden;
+    const L = cur.game.L, quiet = $('#miss').hidden && $('#done').hidden && $('#lost').hidden;
     if (cur.mode === 'catch') {
       $('#qcorner').hidden = !(cur.corner && quiet);
       if (cur.i > 0) $('#keys').hidden = true;
@@ -559,25 +567,58 @@
     const chips = (cur.double > 0 ? `<span class="chip">Double yuzu: ${cur.double} left</span>` : '') + (L.p.boost > 0 ? `<span class="chip">Super jump: ${Math.ceil(L.p.boost)} s</span>` : '') + (cur.friends.length === 1 ? `<span class="chip">${cur.friends[0]} tags along</span>` : cur.friends.length ? `<span class="chip">${cur.friends.length} friends in your line</span>` : '');
     if (chips !== cur.buffs) { cur.buffs = chips; $('#buffs').innerHTML = chips; }
   }
-  function answerRight(i, first, then) {
+  function answerRight(i, first, then, quick) {
     const q = cur.qs[i];
     if (first) record(q.fact, true);
     const mult = cur.double > 0 ? 2 : 1;
     if (cur.double > 0) cur.double--;
     earn((first ? 3 : 1) * mult); cur.solved[i] = true; SFX.correct(); save(); updateHud();
-    if (first) openLucky(then); else if (then) setTimeout(() => { if (cur) then(); }, 500);
+    if (first && !quick) openLucky(then); else if (then) setTimeout(() => { if (cur && !cur.lost) then(); }, quick ? 700 : 500);
+  }
+  /* Three hearts a game: a wrong answer or a fall in the water costs one, and none left ends the game. */
+  function loseHeart() {
+    if (cur.lost) return;
+    cur.lives = Math.max(0, cur.lives - 1); updateHud();
+    const h = $('#hud-lives'); h.classList.remove('hurt'); void h.offsetWidth; h.classList.add('hurt');
+    if (cur.lives === 0) cur.lost = true;
   }
   function answerWrong(i, retry) {
     const q = cur.qs[i];
     if (!cur.missed[i]) record(q.fact, false);
-    cur.missed[i]++; SFX.wrong(); save();
+    cur.missed[i]++; SFX.wrong(); loseHeart(); save();
     cur.game.pause(true); openMiss(q, retry);
   }
+  function showLost() {
+    if (!cur || !cur.game) return;
+    cur.game.pause(true); musicStop();
+    const missed = cur.plan.map((id, i) => ({ id, m: cur.missed[i] })).filter((r) => r.m > 0).map((r) => r.id).filter((id, i, all) => all.indexOf(id) === i);
+    $('#lost-earn').innerHTML = `<span class="chip">${ICON.yuzu}${cur.earned} yuzu kept</span><span class="chip">${cur.solved.filter(Boolean).length} of ${cur.plan.length} answered</span>`;
+    $('#lost-tally').innerHTML = missed.map((id) => `<li class="miss">${D.FACT[id].title}<span>Review it</span></li>`).join('');
+    $('#lost-tally').hidden = !missed.length;
+    $('#lost-again').textContent = cur.mode === 'catch' ? 'Play again' : 'Try the course again';
+    capy($('#lost-capy'), { sad: true });
+    $('#lost').hidden = false; $('#lost-again').focus();
+  }
+  const qIndex = (si) => (si < cur.N ? si : cur.N + cur.stage);
   function onGame(e) {
     if (!cur) return;
-    if (e.t === 'station') { setQuestion(e.i); SFX.fruit(); }
-    else if (e.t === 'correct') answerRight(e.i, !cur.missed[e.i]);
-    else if (e.t === 'wrong') answerWrong(e.i, () => setQuestion(e.i));
+    if (e.t === 'station') {
+      if (e.i === cur.N && cur.plan.length > cur.N) {
+        // the boss re-asks whatever was missed on the way here
+        const again = cur.plan.slice(0, cur.N).filter((id, i) => cur.missed[i] > 0).filter((id, i, all) => all.indexOf(id) === i);
+        again.slice(0, cur.plan.length - cur.N).forEach((id, k) => { cur.plan[cur.N + k] = id; });
+        toast('Boss fight! The Crab King blocks the hot spring.');
+      }
+      setQuestion(qIndex(e.i)); SFX.fruit();
+    }
+    else if (e.t === 'bosshit') { const i = qIndex(e.i); cur.stage++; answerRight(i, !cur.missed[i], () => setQuestion(cur.N + cur.stage), true); }
+    else if (e.t === 'correct') {
+      const i = qIndex(e.i), boss = e.i >= cur.N;
+      answerRight(i, !cur.missed[i], null, boss);
+      if (boss) { earn(5); updateHud(); toast('The Crab King scuttles away. Run for the hot spring!'); }
+    }
+    else if (e.t === 'wrong') { const i = qIndex(e.i); answerWrong(i, () => setQuestion(i)); }
+    else if (e.t === 'splash') { SFX.splash(); loseHeart(); if (cur.lost) setTimeout(() => { if (cur && cur.lost) { SFX.wrong(); showLost(); } }, 900); }
     else if (e.t === 'catch') {
       const i = cur.i, q = cur.qs[i];
       if (!q || cur.shown !== i) return;
@@ -603,7 +644,7 @@
     const ok = $('#miss-ok'); ok.disabled = true;
     $('#miss').hidden = false;
     setTimeout(() => { ok.disabled = false; ok.focus(); }, 900);
-    ok.onclick = () => { if (!cur) return; $('#miss').hidden = true; retry(); cur.game.pause(false); };
+    ok.onclick = () => { if (!cur) return; $('#miss').hidden = true; if (cur.lost) { showLost(); return; } retry(); cur.game.pause(false); };
   }
 
   /* Lucky basket: after a first-try right answer, pick one of three surprises. */
@@ -614,6 +655,7 @@
     { w: 2, text: 'Yuzu rain', note: 'Catch the falling yuzu before they roll away.', run: () => cur.game.rain(7) },
     { w: 2, text: 'Double yuzu', note: 'Your next 2 right answers pay double.', run: () => { cur.double = 2; } },
     { w: 2, text: 'Super jump', note: 'Capy jumps higher for 20 seconds.', run: () => cur.game.boost(20) },
+    { w: 3, text: 'A heart back', note: 'One heart is full again.', ok: () => cur.lives < HEARTS, run: () => { cur.lives++; } },
     { w: 2, text: 'A friend joins your line', note: 'A new friend joins the back of your line for the rest of this run.', ok: () => freeFriends().length > 0, run: () => { const f = D.shuffle(freeFriends())[0]; cur.friends.push(f.name); cur.game.follow(O.SKINS[f.id]); } }
   ];
   const freeFriends = () => CHARS.filter((c) => c.id !== runner().id && !cur.friends.includes(c.name));
@@ -681,7 +723,7 @@
     state.stars[z.id] = Math.max(state.stars[z.id] || 0, st); state.clears[z.id] = (state.clears[z.id] || 0) + 1;
     rollDay(); state.day.courses++; save(); checkQuest();
     const nextZone = D.ZONES[cur.zi + 1];
-    showDone(z.name + ' clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} doors first try</span>`]
+    showDone(z.name + ' clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} answers first try</span>`, '<span class="chip">Crab King beaten</span>']
       .concat(first && nextZone ? [`<span class="chip">${nextZone.name} is open</span>`] : [])
       .concat(newFriendChips()));
   }
@@ -693,11 +735,14 @@
     showDone('Lantern Catch clear!', st, [`<span class="chip">${ICON.yuzu}${cur.earned} yuzu earned</span>`, `<span class="chip">${n - misses} of ${n} lanterns first try</span>`].concat(newFriendChips()));
   }
   $('#done-map').addEventListener('click', () => show('home'));
-  $('#done-again').addEventListener('click', () => {
+  function playAgain() {
     const mode = cur ? cur.mode : 'course', zi = cur ? cur.zi : pendingZone;
     show('scroll');
     if (mode === 'catch') startCatch(); else startCourse(zi);
-  });
+  }
+  $('#done-again').addEventListener('click', playAgain);
+  $('#lost-map').addEventListener('click', () => show('home'));
+  $('#lost-again').addEventListener('click', playAgain);
   $('#quit').addEventListener('click', () => show('home'));
 
   document.querySelectorAll('#pad button').forEach((b) => {
@@ -777,7 +822,7 @@
   function face(mood, size) {
     const cv = el('canvas'); cv.width = size * 2; cv.height = Math.round(size * 1.74);
     const c = cv.getContext('2d');
-    O.drawCapy(c, cv.width * 0.5, cv.height * 0.96, cv.height / 134, Object.assign({ hat: 'yuzu', skin: O.SKINS.capy }, (MOODS.find((m) => m[0] === mood) || MOODS[1])[2]));
+    O.drawCapy(c, cv.width * 0.5, cv.height * 0.96, cv.height / 126, Object.assign({ hat: 'yuzu', skin: O.SKINS.capy }, (MOODS.find((m) => m[0] === mood) || MOODS[1])[2]));
     return cv;
   }
   function openFeedback() {
@@ -864,7 +909,7 @@
   let timer = null;
   const answersNow = () => Object.keys(state.facts).reduce((t, k) => { t.ok += state.facts[k].ok; t.no += state.facts[k].no; return t; }, { ok: 0, no: 0 });
   const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  const dialogOpen = () => ['#miss', '#lucky', '#done', '#account', '#fb', '#timeup'].some((s) => !$(s).hidden);
+  const dialogOpen = () => ['#miss', '#lucky', '#done', '#lost', '#account', '#fb', '#timeup'].some((s) => !$(s).hidden);
   function renderTimer() {
     $('#btn-timer').textContent = timer ? 'Stop timer (' + clock(timer.left) + ' left)' : 'Start 10-minute timer';
     const chip = $('#hud-timer'); chip.hidden = !timer;
