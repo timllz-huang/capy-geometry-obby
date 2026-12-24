@@ -8,6 +8,7 @@
   const PW = 48, FOOT = 18;
   const ST = { W: 716, FLAG: 40, DOOR0: 130, GAP: 132, GATE: 612, GATE_W: 24 };
   const INK = '#3E2A1C';
+  const FOLLOW_GAP = 13; // frames between one follower and the next
   const DISPLAY = '"Mochiy Pop One","Baloo 2","Arial Rounded MT Bold","Trebuchet MS",sans-serif';
   const BODY = '"Fredoka","Nunito","Trebuchet MS",sans-serif';
 
@@ -641,9 +642,13 @@
       lines.forEach((t, i) => c.fillText(t, lx, ly + 1 + (i - (lines.length - 1) / 2) * (size + 3)));
       c.globalAlpha = 1;
     }
-    if (V.follow && V.trail.length > 12 && pl.dead <= 0) {
-      const f = V.trail[0];
-      drawCapy(c, f.x - cam, f.y, 0.56, { face: f.face, skin: V.follow, hat: 'none', happy: true, run: f.run ? V.time * 16 : 0, air: f.air });
+    if (pl.dead <= 0) {
+      // friends walk in a line behind the runner, newest at the back; draw the back of the line first
+      for (let i = V.followers.length - 1; i >= 0; i--) {
+        const f = V.trail[V.trail.length - 1 - (i + 1) * FOLLOW_GAP];
+        if (!f) continue;
+        drawCapy(c, f.x - cam, f.y, 0.56, { face: f.face, skin: V.followers[i], hat: 'none', happy: true, run: f.run ? V.time * 16 + i : 0, air: f.air });
+      }
     }
     drawPlayer();
     if (gx < W + 200) { c.beginPath(); c.ellipse(gx + 60, BASE + 6, 105, 9, 0, 0, Math.PI); c.fillStyle = 'rgba(143,224,220,.92)'; c.fill(); }
@@ -665,7 +670,7 @@
     const c = canvas.getContext('2d');
     const arena = opts.mode === 'arena';
     let L = arena ? null : build(opts.zone, opts.stations, opts.seed);
-    const V = { W: 960, cam: -60, hat: opts.hat || 'yuzu', skin: opts.skin || SKINS.capy, friends: opts.friends || [], lanterns: [], rain: [], trail: [], follow: null, parts: [], floats: [], time: 0, touch: !!opts.touch, cheer: 0, ouch: 0 };
+    const V = { W: 960, cam: -60, hat: opts.hat || 'yuzu', skin: opts.skin || SKINS.capy, friends: opts.friends || [], lanterns: [], rain: [], trail: [], followers: [], parts: [], floats: [], time: 0, touch: !!opts.touch, cheer: 0, ouch: 0 };
     const inp = { left: false, right: false, jump: false, jumpEdge: false, pickEdge: false };
     let raf = 0, last = 0, acc = 0, paused = false, alive = true, k = 1, ox = 0, oy = 0, auto = null;
 
@@ -687,6 +692,7 @@
     }
     function handle(ev) {
       for (const e of ev) {
+        if (e.t === 'respawn' || e.t === 'wrong') V.trail = [];
         if (e.t === 'splash') { burst(e.x, e.y, 16, ['#FFFFFF', '#BFEFF0', '#8FE0DC'], 380); V.ouch = 0.8; }
         else if (e.t === 'fruit') { burst(e.x, e.y, 8, ['#FFC93C', '#FFE58A'], 200); V.floats.push({ x: e.x, y: e.y - 10, text: '+1', color: '#C98A00', life: 0.9 }); }
         else if (e.t === 'correct') { const s = L.stations[e.i]; burst(s.x + ST.DOOR0 + e.door * ST.GAP, BASE - 120, 26, ['#FFC93C', '#FF9EB0', '#8FE0DC', '#86CF6E'], 460); V.cheer = 1.2; }
@@ -722,7 +728,7 @@
       }
       V.rain = V.rain.filter((r) => !r.got && r.rest < 6);
       V.trail.push({ x: pp.x - pp.face * 6, y: pp.y, face: pp.face, run: pp.ground && Math.abs(pp.vx) > 20, air: !pp.ground });
-      if (V.trail.length > 26) V.trail.shift();
+      if (V.trail.length > FOLLOW_GAP * 8 + 2) V.trail.shift();
       if (late.length) handle(late);
       for (const a of V.parts) { a.x += a.vx * dt; a.y += a.vy * dt; a.vy += 900 * dt; a.life -= dt; }
       V.parts = V.parts.filter((a) => a.life > 0);
@@ -790,7 +796,7 @@
         for (let i = 0; i < n; i++) V.rain.push({ x: lo + Math.random() * (hi - lo), y: -30 - i * 46, land: BASE - 14, rest: 0, got: false });
       },
       boost(sec) { L.p.boost = sec; },
-      follow(skin) { V.follow = skin; },
+      follow(skin) { if (V.followers.length < 7) V.followers.push(skin); return V.followers.length; },
       setQuestion(i, labels, correct) { const s = L.stations[i]; s.labels = labels; s.correct = correct; s.locked = false; s.picked = -1; },
       pause(b) { paused = b; if (b) { inp.left = inp.right = inp.jump = false; } },
       setTouch(b) { V.touch = b; },

@@ -376,7 +376,7 @@
   function beginPlay(mode, zi, plan, name) {
     wake();
     lastPlace = name;
-    cur = { mode, zi, plan, qs: [], missed: plan.map(() => 0), solved: plan.map(() => false), earned: 0, game: null, poll: 0, shown: -1, i: 0, corner: false, double: 0, friend: '', buffs: '' };
+    cur = { mode, zi, plan, qs: [], missed: plan.map(() => 0), solved: plan.map(() => false), earned: 0, game: null, poll: 0, shown: -1, i: 0, corner: false, double: 0, friends: [], buffs: '' };
     show('play');
     $('#hud-zone').textContent = name;
     $('#quit').textContent = mode === 'catch' ? 'Leave game' : 'Leave course';
@@ -432,7 +432,7 @@
       $('#pad-pick').hidden = !(touch && L.near >= 0);
       if (L.stations[0].reached) $('#keys').hidden = true;
     }
-    const chips = (cur.double > 0 ? `<span class="chip">Double yuzu: ${cur.double} left</span>` : '') + (L.p.boost > 0 ? `<span class="chip">Super jump: ${Math.ceil(L.p.boost)} s</span>` : '') + (cur.friend ? `<span class="chip">${cur.friend} tags along</span>` : '');
+    const chips = (cur.double > 0 ? `<span class="chip">Double yuzu: ${cur.double} left</span>` : '') + (L.p.boost > 0 ? `<span class="chip">Super jump: ${Math.ceil(L.p.boost)} s</span>` : '') + (cur.friends.length === 1 ? `<span class="chip">${cur.friends[0]} tags along</span>` : cur.friends.length ? `<span class="chip">${cur.friends.length} friends in your line</span>` : '');
     if (chips !== cur.buffs) { cur.buffs = chips; $('#buffs').innerHTML = chips; }
   }
   function answerRight(i, first, then) {
@@ -490,12 +490,13 @@
     { w: 2, text: 'Yuzu rain', note: 'Catch the falling yuzu before they roll away.', run: () => cur.game.rain(7) },
     { w: 2, text: 'Double yuzu', note: 'Your next 2 right answers pay double.', run: () => { cur.double = 2; } },
     { w: 2, text: 'Super jump', note: 'Capy jumps higher for 20 seconds.', run: () => cur.game.boost(20) },
-    { w: 2, text: 'A friend tags along', note: 'A friend follows you for the rest of this run.', run: () => { const f = D.shuffle(CHARS.filter((c) => c.id !== runner().id))[0]; cur.friend = f.name; cur.game.follow(O.SKINS[f.id]); } }
+    { w: 2, text: 'A friend joins your line', note: 'A new friend joins the back of your line for the rest of this run.', ok: () => freeFriends().length > 0, run: () => { const f = D.shuffle(freeFriends())[0]; cur.friends.push(f.name); cur.game.follow(O.SKINS[f.id]); } }
   ];
+  const freeFriends = () => CHARS.filter((c) => c.id !== runner().id && !cur.friends.includes(c.name));
   function openLucky(then) {
     if (!cur || !cur.game) return;
     cur.game.pause(true);
-    const pool = PRIZES.slice(), picks = [];
+    const pool = PRIZES.filter((p) => !p.ok || p.ok()), picks = [];
     while (picks.length < 3) {
       let r = Math.random() * pool.reduce((a, p) => a + p.w, 0), k = 0;
       while (r > pool[k].w) { r -= pool[k].w; k++; }
