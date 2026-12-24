@@ -110,6 +110,8 @@ p{margin:0}button{font:inherit;color:inherit}
         <button class="btn" id="btn-review" type="button">Play Lantern Catch</button>
         <button class="btn alt" id="btn-book" type="button">Open Fact Book</button>
         <button class="btn alt" id="btn-closet" type="button">Choose friends and hats</button>
+        <button class="btn alt" id="btn-feedback" type="button" hidden>Send feedback</button>
+        <button class="btn teal" id="btn-inbox" type="button" hidden>Open feedback inbox</button>
       </div>
     </aside>
     <section class="sticker mapwrap">
@@ -181,6 +183,18 @@ p{margin:0}button{font:inherit;color:inherit}
   <h2>Hats</h2>
   <p class="lede">Spend yuzu on hats. A right door earns 3 yuzu on the first try and 1 after a miss.</p>
   <div class="hats" id="hats"></div>
+</main>
+
+<main class="screen" id="inbox" hidden>
+  <header class="top">
+    <button class="btn alt" data-go="home" type="button">Back to map</button>
+    <h1>Feedback inbox</h1>
+    <span class="chip" id="inbox-chip"></span>
+  </header>
+  <p class="lede">Everything friends have sent, newest first. Mark a note done once you have read it and decided what to do.</p>
+  <div class="sticker summary" id="inbox-summary"></div>
+  <div class="tabs" id="inbox-tabs" role="tablist" style="grid-template-columns:repeat(3,1fr);max-width:480px"><button class="tab on" type="button" data-f="todo">To do</button><button class="tab" type="button" data-f="done">Done</button><button class="tab" type="button" data-f="all">All</button></div>
+  <div class="notes" id="inbox-list"></div>
 </main>
 
 <!-- ================= Obby course ================= -->
@@ -259,6 +273,30 @@ p{margin:0}button{font:inherit;color:inherit}
 .form input{font:500 17px var(--body);padding:10px 12px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);width:100%}
 .form-err{min-height:22px;color:#B23A26;font-weight:700;font-size:15px}
 .form-note{font-size:14px;color:var(--muted);line-height:1.45}
+.form textarea{font:500 17px/1.4 var(--body);padding:10px 12px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);width:100%;resize:vertical;min-height:84px}
+.form-label{font-weight:700;font-size:15px}
+.moods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.mood{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border:3px solid var(--ink);border-radius:18px;background:var(--paper);cursor:pointer;font:600 15px var(--body);color:var(--ink)}
+.mood canvas{width:78px;height:68px}
+.mood.on{background:#FFF3CC;box-shadow:0 4px 0 var(--ink)}
+.topics{display:flex;flex-wrap:wrap;gap:8px}
+.topic{font:600 15px var(--body);padding:7px 14px;border:3px solid var(--ink);border-radius:999px;background:var(--paper);cursor:pointer;color:var(--ink)}
+.topic.on{background:var(--spring);color:#fff}
+.notes{display:grid;gap:16px}
+.note{padding:16px;display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px 16px;align-items:start}
+.note canvas{width:78px;height:68px;grid-row:1/4}
+.note.done{background:#F1EEE6}
+.note .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.note .who b{font-family:var(--display);font-weight:400;font-size:16px}
+.note .who .tag{font-size:13px;font-weight:700;padding:2px 10px;border:2px solid var(--ink);border-radius:999px;background:#E9F7F3}
+.note .who .tag.feel{background:#FFF3CC}
+.note .who time{font-size:13.5px;color:var(--muted);font-weight:700}
+.note .msg{font-weight:600;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.note .msg.none{color:var(--muted);font-weight:500}
+.note .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.note .acts .btn{padding:7px 14px;font-size:13.5px;box-shadow:0 3px 0 var(--ink)}
+.empty{padding:28px 20px;text-align:center;color:var(--muted);font-weight:700}
+@media (max-width:480px){.note{grid-template-columns:1fr}.note canvas{display:none}}
 .danger summary{cursor:pointer;font-weight:700;color:var(--muted)}
 .danger .form{margin-top:12px}
 #acct{max-width:150px;overflow:hidden;text-overflow:ellipsis}
@@ -345,6 +383,24 @@ p{margin:0}button{font:inherit;color:inherit}
           <div class="actions" style="justify-content:flex-start"><button class="btn alt" id="acct-delete" type="button">Delete account</button></div></div>
       </details>
     </div>
+  </section>
+</div>
+<div class="overlay" id="fb" hidden>
+  <section class="sticker dialog" role="dialog" aria-modal="true" aria-labelledby="fb-title">
+    <div class="acct-head"><h2 id="fb-title">Tell us what you think</h2><button class="btn alt" id="fb-close" type="button">Close</button></div>
+    <div id="fb-guest" class="form" hidden>
+      <p class="form-note">Sign in first, so we know which friend the idea came from.</p>
+      <div class="actions" style="justify-content:flex-start"><button class="btn" id="fb-signin" type="button">Sign in</button></div>
+    </div>
+    <form class="form" id="fb-form" novalidate>
+      <p class="form-label" id="fb-mood-label">How is the game?</p>
+      <div class="moods" id="fb-moods" role="group" aria-labelledby="fb-mood-label"></div>
+      <p class="form-label" id="fb-topic-label">What is it about?</p>
+      <div class="topics" id="fb-topics" role="group" aria-labelledby="fb-topic-label"></div>
+      <label for="fb-msg">Anything to add? (optional)<textarea id="fb-msg" maxlength="500" rows="3"></textarea></label>
+      <p class="form-err" id="fb-err" role="alert"></p>
+      <button class="btn" id="fb-send" type="submit">Send feedback</button>
+    </form>
   </section>
 </div>
 <div id="toast" role="status"></div>

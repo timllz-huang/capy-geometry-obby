@@ -52,3 +52,10 @@ Settings in `worker/wrangler.toml`:
 Password reset: there is no reset email. Either delete the row in the `users` table so the player can register again, or set an `ADMIN_KEY` secret on the Worker and call `POST /api/admin/reset` with header `X-Admin-Key` and body `{"email": "...", "newPassword": "..."}`.
 
 Players can delete their own account and saved progress from the account dialog in the game.
+
+## Feedback
+
+- Signed-in players press **Send feedback** on the map screen: pick a face, pick a topic and add an optional note (up to 10 a day each).
+- The game owner sees an **Open feedback inbox** button, with every note, filters for to do and done, and delete.
+- The first account ever created is the owner. To make another account an owner, run this in the D1 console: `UPDATE users SET is_owner = 1 WHERE email = 'name@example.com';`
+- Upgrading an older database: `ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0;` then run the `feedback` table and index statements from `worker/schema.sql`.

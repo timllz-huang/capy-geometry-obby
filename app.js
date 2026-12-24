@@ -119,7 +119,7 @@
   }
   function localSave() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
   function adopt(data) {
-    session = { token: data.token, email: data.user.email, nickname: data.user.nickname };
+    session = { token: data.token, email: data.user.email, nickname: data.user.nickname, owner: !!data.user.owner };
     try { localStorage.setItem(SKEY, JSON.stringify(session)); } catch (e) { /* ignore */ }
     if (data.progress) state = merge(state, clean(data.progress));
     rollDay(); state.savedAt = Date.now(); localSave(); cloudDirty = true; cloudPush();
@@ -128,6 +128,7 @@
     if (!session) return;
     try {
       const d = await api('/api/progress');
+      if (d.user && !!d.user.owner !== !!session.owner) { session.owner = !!d.user.owner; try { localStorage.setItem(SKEY, JSON.stringify(session)); } catch (e) { /* ignore */ } renderAcct(); }
       if (d.progress) { state = merge(state, clean(d.progress)); rollDay(); localSave(); if (screen === 'home') renderHome(); }
       cloudDirty = true; cloudPush();
     } catch (e) { if (e.status === 401) dropSession('Your sign-in ran out. Sign in again to keep saving.'); }
@@ -236,9 +237,9 @@
   function show(id) {
     if (cur && cur.game && id !== 'play') { cur.game.destroy(); clearInterval(cur.poll); cur = null; }
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== id; });
-    $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true;
+    $('#miss').hidden = true; $('#done').hidden = true; $('#lucky').hidden = true; $('#fb').hidden = true;
     screen = id; window.scrollTo(0, 0);
-    if (id === 'home') renderHome(); else if (id === 'book') renderBook(); else if (id === 'closet') renderCloset();
+    if (id === 'home') renderHome(); else if (id === 'book') renderBook(); else if (id === 'closet') renderCloset(); else if (id === 'inbox') loadInbox();
   }
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
 
@@ -374,6 +375,7 @@
 
   function beginPlay(mode, zi, plan, name) {
     wake();
+    lastPlace = name;
     cur = { mode, zi, plan, qs: [], missed: plan.map(() => 0), solved: plan.map(() => false), earned: 0, game: null, poll: 0, shown: -1, i: 0, corner: false, double: 0, friend: '', buffs: '' };
     show('play');
     $('#hud-zone').textContent = name;
@@ -576,6 +578,7 @@
     const b = $('#acct'); b.hidden = !API;
     b.textContent = session ? session.nickname : 'Sign in';
     b.title = session ? 'Signed in as ' + session.email : 'Sign in to save progress on any device';
+    $('#btn-feedback').hidden = !API; $('#btn-inbox').hidden = !(API && session && session.owner);
   }
   function setAcctMode(m) {
     acctMode = m;
@@ -629,6 +632,96 @@
     dropSession(); wipeLocal(); closeAccount(); renderHome(); toast('Account deleted.');
   });
   if (session) cloudPull();
+
+  /* ---------- feedback: players send it, the owner reviews it ---------- */
+  const MOODS = [[3, 'Love it', { happy: true }], [2, 'It is OK', {}], [1, 'Not fun', { sad: true }]];
+  const TOPICS = [['idea', 'I have an idea'], ['problem', 'Something is broken'], ['too-hard', 'Too hard'], ['too-easy', 'Too easy'], ['other', 'Something else']];
+  const TOPIC = {}; TOPICS.forEach((t) => { TOPIC[t[0]] = t[1]; });
+  let fbMood = 0, fbTopic = 'idea', lastPlace = '';
+  function face(mood, size) {
+    const cv = el('canvas'); cv.width = size * 2; cv.height = Math.round(size * 1.74);
+    const c = cv.getContext('2d');
+    O.drawCapy(c, cv.width * 0.46, cv.height * 0.93, cv.width / 118, Object.assign({ hat: 'yuzu', skin: O.SKINS.capy }, (MOODS.find((m) => m[0] === mood) || MOODS[1])[2]));
+    return cv;
+  }
+  function openFeedback() {
+    $('#fb-guest').hidden = !!session; $('#fb-form').hidden = !session;
+    fbMood = 0; fbTopic = 'idea'; $('#fb-msg').value = ''; $('#fb-err').textContent = '';
+    const moods = $('#fb-moods'); moods.innerHTML = '';
+    MOODS.forEach((m) => {
+      const b = el('button', 'mood'); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+      b.appendChild(face(m[0], 78)); b.appendChild(el('span', '', m[1]));
+      b.addEventListener('click', () => { fbMood = m[0]; moods.querySelectorAll('.mood').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); $('#fb-err').textContent = ''; });
+      moods.appendChild(b);
+    });
+    const topics = $('#fb-topics'); topics.innerHTML = '';
+    TOPICS.forEach((t) => {
+      const b = el('button', 'topic' + (t[0] === fbTopic ? ' on' : '')); b.type = 'button'; b.textContent = t[1];
+      b.addEventListener('click', () => { fbTopic = t[0]; topics.querySelectorAll('.topic').forEach((x) => x.classList.toggle('on', x === b)); });
+      topics.appendChild(b);
+    });
+    $('#fb').hidden = false;
+  }
+  $('#btn-feedback').addEventListener('click', openFeedback);
+  $('#fb-close').addEventListener('click', () => { $('#fb').hidden = true; });
+  $('#fb-signin').addEventListener('click', () => { $('#fb').hidden = true; openAccount(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#fb').hidden) $('#fb').hidden = true; });
+  $('#fb-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#fb-err'), go = $('#fb-send');
+    if (!fbMood) { err.textContent = 'Pick a face first.'; return; }
+    go.disabled = true; go.textContent = 'Sending…';
+    try {
+      await api('/api/feedback', 'POST', { mood: fbMood, topic: fbTopic, message: $('#fb-msg').value, place: lastPlace });
+      $('#fb').hidden = true; toast('Thank you! Your feedback was sent.');
+    } catch (x) { if (x.status === 401) { dropSession(); $('#fb').hidden = true; openAccount(); } else err.textContent = x.message; }
+    go.disabled = false; go.textContent = 'Send feedback';
+  });
+
+  let notes = [], noteFilter = 'todo';
+  $('#btn-inbox').addEventListener('click', () => show('inbox'));
+  document.querySelectorAll('#inbox-tabs .tab').forEach((t) => t.addEventListener('click', () => {
+    noteFilter = t.dataset.f;
+    document.querySelectorAll('#inbox-tabs .tab').forEach((x) => x.classList.toggle('on', x === t));
+    renderInbox();
+  }));
+  async function loadInbox() {
+    $('#inbox-list').innerHTML = ''; $('#inbox-list').appendChild(el('p', 'sticker empty', 'Loading feedback…'));
+    $('#inbox-summary').innerHTML = ''; $('#inbox-chip').textContent = '';
+    try { notes = (await api('/api/feedback')).items || []; renderInbox(); }
+    catch (x) { $('#inbox-list').innerHTML = ''; $('#inbox-list').appendChild(el('p', 'sticker empty', x.status === 403 || x.status === 401 ? 'Only the game owner can open the feedback inbox.' : x.message)); }
+  }
+  function renderInbox() {
+    const todo = notes.filter((n) => !n.done).length, count = (m) => notes.filter((n) => n.mood === m).length;
+    $('#inbox-chip').textContent = todo + ' to do';
+    $('#inbox-summary').innerHTML = [[notes.length, 'notes altogether'], [count(3), 'love it'], [count(2), 'it is OK'], [count(1), 'not fun'], [notes.filter((n) => n.topic === 'problem').length, 'something broken']]
+      .map((x) => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+    const list = $('#inbox-list'); list.innerHTML = '';
+    const shown = notes.filter((n) => noteFilter === 'all' || (noteFilter === 'done') === !!n.done);
+    if (!shown.length) { list.appendChild(el('p', 'sticker empty', noteFilter === 'todo' ? 'Nothing waiting. Ask your friends to press Send feedback.' : noteFilter === 'done' ? 'No notes marked done yet.' : 'No feedback yet.')); return; }
+    shown.forEach((n) => {
+      const card = el('article', 'sticker note' + (n.done ? ' done' : ''));
+      card.appendChild(face(n.mood, 78));
+      const who = el('div', 'who'), name = el('b'), feel = el('span', 'tag feel'), tag = el('span', 'tag'), when = el('time');
+      name.textContent = n.nickname; tag.textContent = TOPIC[n.topic] || TOPIC.other; feel.textContent = (MOODS.find((m) => m[0] === n.mood) || MOODS[1])[1];
+      when.textContent = new Date(n.at * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + (n.place ? ', after ' + n.place : '');
+      who.appendChild(name); who.appendChild(feel); who.appendChild(tag); who.appendChild(when); card.appendChild(who);
+      const msg = el('p', 'msg' + (n.message ? '' : ' none')); msg.textContent = n.message || 'No message, just the face.'; card.appendChild(msg);
+      const acts = el('div', 'acts'), tick = el('button', 'btn' + (n.done ? ' alt' : '')), del = el('button', 'btn alt');
+      tick.type = 'button'; tick.textContent = n.done ? 'Move back to to do' : 'Mark done';
+      tick.addEventListener('click', async () => { tick.disabled = true; try { await api('/api/feedback/done', 'POST', { id: n.id, done: !n.done }); n.done = n.done ? 0 : 1; } catch (x) { toast(x.message); } renderInbox(); });
+      del.type = 'button'; del.textContent = 'Delete';
+      let armed = 0;
+      del.addEventListener('click', async () => {
+        if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = 'Press again to delete'; setTimeout(() => { if (del.isConnected) del.textContent = 'Delete'; }, 4000); return; }
+        del.disabled = true;
+        try { await api('/api/feedback', 'DELETE', { id: n.id }); notes = notes.filter((x) => x !== n); } catch (x) { toast(x.message); }
+        renderInbox();
+      });
+      acts.appendChild(tick); acts.appendChild(del); card.appendChild(acts);
+      list.appendChild(card);
+    });
+  }
 
   /* ---------- play-time clock (counts only while someone is playing) ---------- */
   let lastInput = Date.now(), told = false;

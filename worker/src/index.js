@@ -65,7 +65,9 @@ async function auth(request, env) {
   if (!row) throw new Fail(401, 'Sign in again.');
   return { user: row, tokenHash: hash };
 }
-const publicUser = (u) => ({ email: u.email, nickname: u.nickname });
+const publicUser = (u) => ({ email: u.email, nickname: u.nickname, owner: !!u.is_owner });
+const TOPICS = ['idea', 'problem', 'too-hard', 'too-easy', 'other'];
+function needOwner(a) { if (!a.user.is_owner) throw new Fail(403, 'Only the game owner can open the feedback inbox.'); }
 
 async function route(request, env) {
   const url = new URL(request.url), path = url.pathname.replace(/\/+$/, ''), method = request.method;
@@ -79,8 +81,9 @@ async function route(request, env) {
     if (count.n >= Number(env.MAX_USERS || 50)) throw new Fail(403, 'The friend list for this game is full. Ask the person who shared it to make room.');
     if (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()) throw new Fail(409, 'That email already has an account. Sign in instead.');
     const pw = await hashPassword(body.password), t = now();
-    const res = await env.DB.prepare('INSERT INTO users (email, nickname, pass_hash, pass_salt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(email, nickname, pw.hash, pw.salt, t, t).run();
-    return { status: 201, token: await newSession(env, res.meta.last_row_id), user: { email, nickname }, progress: null };
+    const owner = count.n === 0 ? 1 : 0; // the first account made is the game owner
+    const res = await env.DB.prepare('INSERT INTO users (email, nickname, pass_hash, pass_salt, created_at, updated_at, is_owner) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(email, nickname, pw.hash, pw.salt, t, t, owner).run();
+    return { status: 201, token: await newSession(env, res.meta.last_row_id), user: { email, nickname, owner: !!owner }, progress: null };
   }
 
   if (path === '/api/login' && method === 'POST') {
@@ -124,8 +127,39 @@ async function route(request, env) {
     if (!safeEqual(pw.hash, a.user.pass_hash)) throw new Fail(401, 'That password is not right.');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(a.user.id),
+      env.DB.prepare('DELETE FROM feedback WHERE user_id = ?').bind(a.user.id),
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(a.user.id)
     ]);
+    return { ok: true };
+  }
+
+  // Feedback: any signed-in player can send it; only the owner can read and manage it.
+  if (path === '/api/feedback' && method === 'POST') {
+    const a = await auth(request, env), body = await readJson(request);
+    const mood = Number(body.mood);
+    if (![1, 2, 3].includes(mood)) throw new Fail(400, 'Pick a face first.');
+    const topic = TOPICS.includes(body.topic) ? body.topic : 'other';
+    const message = String(body.message || '').trim().slice(0, 500), place = String(body.place || '').trim().slice(0, 60);
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at > ?').bind(a.user.id, now() - 86400).first();
+    if (recent.n >= 10) throw new Fail(429, 'That is a lot of feedback for one day. Send more tomorrow.');
+    await env.DB.prepare('INSERT INTO feedback (user_id, nickname, mood, topic, message, place, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(a.user.id, a.user.nickname, mood, topic, message, place, now()).run();
+    return { status: 201, ok: true };
+  }
+  if (path === '/api/feedback' && method === 'GET') {
+    const a = await auth(request, env); needOwner(a);
+    const rows = await env.DB.prepare('SELECT id, nickname, mood, topic, message, place, created_at AS at, done FROM feedback ORDER BY created_at DESC, id DESC LIMIT 300').all();
+    return { items: rows.results };
+  }
+  if (path === '/api/feedback/done' && method === 'POST') {
+    const a = await auth(request, env); needOwner(a);
+    const body = await readJson(request);
+    await env.DB.prepare('UPDATE feedback SET done = ? WHERE id = ?').bind(body.done ? 1 : 0, Number(body.id) || 0).run();
+    return { ok: true };
+  }
+  if (path === '/api/feedback' && method === 'DELETE') {
+    const a = await auth(request, env); needOwner(a);
+    const body = await readJson(request);
+    await env.DB.prepare('DELETE FROM feedback WHERE id = ?').bind(Number(body.id) || 0).run();
     return { ok: true };
   }
 
